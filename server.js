@@ -11,6 +11,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import https from 'https';
 import { transformAllGameData } from './live-transform.js';
+import { SpectatorOcrReader } from './spectator-ocr.js';
 
 // Latest Data Dragon version (needed for icon URLs); falls back if offline
 let ddVersion = '15.1.1';
@@ -36,7 +37,15 @@ app.use(express.json());
 const overlaysDir = path.resolve(__dirname, 'src', 'overlays');
 const assetsDir = path.resolve(__dirname, 'assets');
 
-app.use('/overlay', express.static(overlaysDir));
+app.use('/overlay', express.static(overlaysDir, {
+  etag: false,
+  lastModified: false,
+  setHeaders: (res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+  },
+}));
 app.use('/assets', express.static(assetsDir));
 
 app.get('/health', (_req, res) => {
@@ -110,50 +119,55 @@ wss.on('connection', (ws) => {
 });
 
 // ─────────────────────── 3. Mock Simulation ───────────────────────
-let simTime = 593;
-let blueGold = 17000;
-let redGold = 17400;
+let simTime = 1945; // 32:25
+const mockPlayers = [
+  { summonerName: 'Kiin', riotId: 'Kiin', championName: 'Kennen', team: 'blue', position: 'TOP', level: 17, kills: 3, deaths: 4, assists: 3, creepScore: 273, gold: 11520, isDead: false, respawnTimer: 0, items: [{ itemId: 3157, slot: 0 }, { itemId: 3020, slot: 1 }, { itemId: 3089, slot: 2 }] },
+  { summonerName: 'Canyon', riotId: 'Canyon', championName: 'Sejuani', team: 'blue', position: 'JUNGLE', level: 15, kills: 2, deaths: 3, assists: 2, creepScore: 208, gold: 9200, isDead: false, respawnTimer: 0, items: [{ itemId: 3047, slot: 0 }, { itemId: 3068, slot: 1 }] },
+  { summonerName: 'Chovy', riotId: 'Chovy', championName: 'Orianna', team: 'blue', position: 'MID', level: 15, kills: 2, deaths: 4, assists: 4, creepScore: 248, gold: 11000, isDead: false, respawnTimer: 0, items: [{ itemId: 3158, slot: 0 }, { itemId: 6655, slot: 1 }] },
+  { summonerName: 'Ruler', riotId: 'Ruler', championName: 'Ezreal', team: 'blue', position: 'ADC', level: 16, kills: 5, deaths: 1, assists: 5, creepScore: 335, gold: 14800, isDead: false, respawnTimer: 0, items: [{ itemId: 3078, slot: 0 }, { itemId: 3042, slot: 1 }, { itemId: 3158, slot: 2 }] },
+  { summonerName: 'Duro', riotId: 'Duro', championName: 'Karma', team: 'blue', position: 'SUPPORT', level: 12, kills: 1, deaths: 1, assists: 10, creepScore: 33, gold: 7871, isDead: false, respawnTimer: 0, items: [{ itemId: 3870, slot: 0 }, { itemId: 3158, slot: 1 }] },
+  { summonerName: 'Bin', riotId: 'Bin', championName: 'Gnar', team: 'red', position: 'TOP', level: 18, kills: 2, deaths: 1, assists: 4, creepScore: 270, gold: 12000, isDead: false, respawnTimer: 0, items: [{ itemId: 3047, slot: 0 }, { itemId: 3078, slot: 1 }, { itemId: 3053, slot: 2 }] },
+  { summonerName: 'Xun', riotId: 'Xun', championName: 'Skarner', team: 'red', position: 'JUNGLE', level: 17, kills: 6, deaths: 1, assists: 6, creepScore: 262, gold: 13000, isDead: false, respawnTimer: 0, items: [{ itemId: 3047, slot: 0 }, { itemId: 3083, slot: 1 }, { itemId: 3068, slot: 2 }] },
+  { summonerName: 'Knight', riotId: 'Knight', championName: 'Cassiopeia', team: 'red', position: 'MID', level: 17, kills: 4, deaths: 1, assists: 6, creepScore: 284, gold: 13200, isDead: false, respawnTimer: 0, items: [{ itemId: 3040, slot: 0 }, { itemId: 3116, slot: 1 }, { itemId: 3157, slot: 2 }] },
+  { summonerName: 'Viper', riotId: 'Viper', championName: 'Ziggs', team: 'red', position: 'ADC', level: 16, kills: 1, deaths: 2, assists: 9, creepScore: 304, gold: 13000, isDead: false, respawnTimer: 0, items: [{ itemId: 3020, slot: 0 }, { itemId: 6655, slot: 1 }, { itemId: 4628, slot: 2 }] },
+  { summonerName: 'ON', riotId: 'ON', championName: 'Alistar', team: 'red', position: 'SUPPORT', level: 10, kills: 0, deaths: 8, assists: 5, creepScore: 47, gold: 7600, isDead: false, respawnTimer: 0, items: [{ itemId: 3869, slot: 0 }, { itemId: 3117, slot: 1 }] },
+];
 
 function generateMockData() {
+  const bluePlayers = mockPlayers.filter((p) => p.team === 'blue');
+  const redPlayers = mockPlayers.filter((p) => p.team === 'red');
+  const blueTotalGold = bluePlayers.reduce((s, p) => s + p.gold, 0);
+  const redTotalGold = redPlayers.reduce((s, p) => s + p.gold, 0);
+
   return {
     gameTime: simTime,
     gameMode: 'CLASSIC',
-    mapTerrain: 'Infernal',
+    mapTerrain: 'Cloud',
     ddVersion,
     blueTeam: {
-      totalGold: blueGold,
-      totalKills: 3,
-      totalDeaths: 3,
-      towers: 1,
-      dragons: [{ type: 'chemtech', time: 320 }],
-      barons: 0,
+      totalGold: blueTotalGold,
+      totalKills: bluePlayers.reduce((s, p) => s + p.kills, 0),
+      totalDeaths: bluePlayers.reduce((s, p) => s + p.deaths, 0),
+      towers: 3,
+      dragons: [{ type: 'cloud', time: 400 }, { type: 'cloud', time: 760 }, { type: 'cloud', time: 1120 }],
+      barons: 1,
       heralds: 1,
     },
     redTeam: {
-      totalGold: redGold,
-      totalKills: 3,
-      totalDeaths: 3,
-      towers: 0,
-      dragons: [{ type: 'ocean', time: 480 }],
-      barons: 0,
+      totalGold: redTotalGold,
+      totalKills: redPlayers.reduce((s, p) => s + p.kills, 0),
+      totalDeaths: redPlayers.reduce((s, p) => s + p.deaths, 0),
+      towers: 6,
+      dragons: [{ type: 'chemtech', time: 1480 }, { type: 'mountain', time: 1840 }],
+      barons: 2,
       heralds: 0,
     },
-    players: [
-      { summonerName: 'Kiin', riotId: 'GEN Kiin', championName: 'Kennen', team: 'blue', position: 'TOP', level: 10, kills: 0, deaths: 0, assists: 0, creepScore: 90, gold: 4148, isDead: false, respawnTimer: 0, items: [{ itemId: 3006, slot: 0 }, { itemId: 3157, slot: 1 }] },
-      { summonerName: 'Canyon', riotId: 'GEN Canyon', championName: 'Sejuani', team: 'blue', position: 'JUNGLE', level: 8, kills: 2, deaths: 0, assists: 1, creepScore: 74, gold: 3878, isDead: false, respawnTimer: 0, items: [{ itemId: 3047, slot: 0 }] },
-      { summonerName: 'Chovy', riotId: 'GEN Chovy', championName: 'Sylas', team: 'blue', position: 'MID', level: 8, kills: 1, deaths: 0, assists: 1, creepScore: 88, gold: 3235, isDead: false, respawnTimer: 0, items: [{ itemId: 3158, slot: 0 }] },
-      { summonerName: 'Ruler', riotId: 'GEN Ruler', championName: 'Ezreal', team: 'blue', position: 'ADC', level: 8, kills: 0, deaths: 1, assists: 2, creepScore: 102, gold: 3786, isDead: false, respawnTimer: 0, items: [{ itemId: 3078, slot: 0 }] },
-      { summonerName: 'Duro', riotId: 'GEN Duro', championName: 'Rell', team: 'blue', position: 'SUPPORT', level: 6, kills: 0, deaths: 2, assists: 2, creepScore: 11, gold: 1897, isDead: false, respawnTimer: 0, items: [{ itemId: 3857, slot: 0 }] },
-      { summonerName: 'Bin', riotId: 'BLG Bin', championName: 'Gnar', team: 'red', position: 'TOP', level: 9, kills: 0, deaths: 0, assists: 1, creepScore: 95, gold: 3400, isDead: false, respawnTimer: 0, items: [{ itemId: 3047, slot: 0 }, { itemId: 3078, slot: 1 }] },
-      { summonerName: 'Xun', riotId: 'BLG Xun', championName: 'JarvanIV', team: 'red', position: 'JUNGLE', level: 8, kills: 2, deaths: 0, assists: 1, creepScore: 81, gold: 3878, isDead: false, respawnTimer: 0, items: [{ itemId: 3047, slot: 0 }] },
-      { summonerName: 'Knight', riotId: 'BLG Knight', championName: 'Ahri', team: 'red', position: 'MID', level: 8, kills: 1, deaths: 0, assists: 1, creepScore: 92, gold: 3235, isDead: false, respawnTimer: 0, items: [{ itemId: 3158, slot: 0 }] },
-      { summonerName: 'Viper', riotId: 'BLG Viper', championName: 'KogMaw', team: 'red', position: 'ADC', level: 8, kills: 0, deaths: 1, assists: 2, creepScore: 86, gold: 3362, isDead: false, respawnTimer: 0, items: [{ itemId: 3006, slot: 0 }] },
-      { summonerName: 'ON', riotId: 'BLG ON', championName: 'Alistar', team: 'red', position: 'SUPPORT', level: 6, kills: 0, deaths: 2, assists: 2, creepScore: 12, gold: 1912, isDead: false, respawnTimer: 0, items: [{ itemId: 3857, slot: 0 }] },
-    ],
+    players: mockPlayers.map((p) => ({ ...p })),
   };
 }
 
 function startSimulation() {
+  spectatorOcr.stop();
   console.log('[Simulation] Started mock game simulation');
   if (simulationInterval) clearInterval(simulationInterval);
 
@@ -194,10 +208,14 @@ function startSimulation() {
   };
   broadcast('champ_select_update', latestChampSelect);
 
+  latestGameState = generateMockData();
+  broadcast('game_state_update', latestGameState);
+
   simulationInterval = setInterval(() => {
     simTime += 1;
-    blueGold += Math.floor(Math.random() * 25) + 12;
-    redGold += Math.floor(Math.random() * 25) + 12;
+    for (const p of mockPlayers) {
+      p.gold += Math.floor(Math.random() * 6) + 2;
+    }
 
     latestGameState = generateMockData();
     broadcast('game_state_update', latestGameState);
@@ -214,18 +232,58 @@ function stopSimulation() {
 
 // ─────────────────────── 4. Live Client Data Poller ───────────────────────
 const insecureAgent = new https.Agent({ rejectUnauthorized: false });
+const spectatorOcr = new SpectatorOcrReader(undefined, (ocrGold) => {
+  if (isSimulating || !latestGameState) return;
+  if (
+    latestGameState.blueTeam.totalGold === ocrGold.blueGold &&
+    latestGameState.redTeam.totalGold === ocrGold.redGold &&
+    latestGameState.goldSource === 'ocr'
+  ) {
+    return;
+  }
+  latestGameState = {
+    ...latestGameState,
+    blueTeam: { ...latestGameState.blueTeam, totalGold: ocrGold.blueGold },
+    redTeam: { ...latestGameState.redTeam, totalGold: ocrGold.redGold },
+    goldSource: 'ocr',
+  };
+  broadcast('game_state_update', latestGameState);
+});
+let lastLiveAt = 0;
+let isPollingLive = false;
 
 setInterval(() => {
-  if (isSimulating) return;
+  if (isSimulating || isPollingLive) return;
+  isPollingLive = true;
 
-  const req = https.get('https://127.0.0.1:2999/liveclientdata/allgamedata', { agent: insecureAgent, timeout: 800 }, (res) => {
+  const req = https.get('https://127.0.0.1:2999/liveclientdata/allgamedata', { agent: insecureAgent, timeout: 500 }, (res) => {
     let raw = '';
     res.on('data', (c) => raw += c);
     res.on('end', () => {
+      isPollingLive = false;
       try {
         const json = JSON.parse(raw);
         const state = transformAllGameData(json, ddVersion);
         if (!state) return;
+
+        lastLiveAt = Date.now();
+        spectatorOcr.start();
+
+        const ocrGold = spectatorOcr.getLastGold();
+        if (ocrGold) {
+          state.blueTeam.totalGold = ocrGold.blueGold;
+          state.redTeam.totalGold = ocrGold.redGold;
+          state.goldSource = 'ocr';
+        } else if (latestGameState && latestGameState.goldSource === 'ocr') {
+          state.blueTeam.totalGold = latestGameState.blueTeam.totalGold;
+          state.redTeam.totalGold = latestGameState.redTeam.totalGold;
+          state.goldSource = 'ocr';
+        } else {
+          state.blueTeam.totalGold = 0;
+          state.redTeam.totalGold = 0;
+          state.goldSource = 'waiting';
+        }
+
         latestGameState = state;
         broadcast('game_state_update', state);
         broadcast('connection_status', { liveClientConnected: true });
@@ -235,9 +293,24 @@ setInterval(() => {
     });
   });
 
+  req.on('timeout', () => req.destroy());
+
   req.on('error', () => {
-    // Game not active
+    isPollingLive = false;
+    if (lastLiveAt && Date.now() - lastLiveAt > 10000) {
+      spectatorOcr.stop();
+      lastLiveAt = 0;
+      broadcast('connection_status', { liveClientConnected: false });
+    }
   });
-}, 1000);
+}, 250);
+
+const cleanup = () => {
+  spectatorOcr.stop();
+  process.exit(0);
+};
+process.on('SIGINT', cleanup);
+process.on('SIGTERM', cleanup);
+process.on('exit', () => spectatorOcr.stop());
 
 console.log('League Overlay Manager Server initialized and waiting.');

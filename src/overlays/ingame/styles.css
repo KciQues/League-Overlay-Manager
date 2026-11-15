@@ -53,25 +53,25 @@ html, body {
 }
 
 /* ============================================================
-   TOP HEADER BAR
+   TOP HEADER BAR (100% opaque & flush with top edge to cover LoL native HUD in OBS)
    ============================================================ */
 .header-bar {
   position: absolute;
-  top: 10px;
+  top: 0;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  width: 980px;
-  height: 58px;
-  background: linear-gradient(180deg, rgba(15, 17, 30, 0.95) 0%, rgba(10, 12, 22, 0.92) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 6px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
-  padding: 0 16px;
+  width: 1200px;
+  height: 78px;
+  background: linear-gradient(180deg, #0f111e 0%, #0a0c16 100%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-top: none;
+  border-radius: 0 0 8px 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.75);
+  padding: 0 28px;
   z-index: 50;
-  backdrop-filter: blur(8px);
 }
 
 /* Team section */
@@ -115,13 +115,13 @@ html, body {
 .header-team__stats {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 16px;
 }
 
 .stat-block {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
 }
 
 .stat-icon {
@@ -137,19 +137,59 @@ html, body {
 }
 
 .stat-value {
-  font-size: 17px;
+  font-size: 18px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.5px;
+  line-height: 1.1;
 }
 
 .stat-block--gold .stat-value {
-  color: var(--gold-color);
+  color: #ffffff;
 }
 
 .stat-block--kills .stat-value {
-  font-size: 20px;
+  font-size: 22px;
   color: #fff;
+}
+
+/* Gold + Diff Pill Stack (matches Attachment 1) */
+.gold-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.gold-diff {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 11px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 3px;
+  letter-spacing: 0.3px;
+  line-height: 1.25;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: #ffffff;
+  display: none;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+
+.gold-diff.is-visible {
+  display: inline-block;
+}
+
+.gold-diff--blue {
+  background: var(--blue-color);
+}
+
+.gold-diff--red {
+  background: var(--red-color);
 }
 
 /* Header Center */
@@ -159,6 +199,7 @@ html, body {
   align-items: center;
   justify-content: center;
   min-width: 220px;
+  height: 100%;
   position: relative;
 }
 
@@ -240,30 +281,6 @@ html, body {
 .objective-badge--chemtech { background: #84cc16; }
 .objective-badge--hextech { background: #6366f1; }
 
-.gold-diff {
-  font-size: 11px;
-  font-weight: 700;
-  padding: 1px 8px;
-  border-radius: 10px;
-  margin-top: 3px;
-  letter-spacing: 0.5px;
-  display: none;
-}
-
-.gold-diff--blue {
-  display: inline-block;
-  background: rgba(10, 132, 255, 0.25);
-  color: #60a5fa;
-  border: 1px solid rgba(10, 132, 255, 0.4);
-}
-
-.gold-diff--red {
-  display: inline-block;
-  background: rgba(233, 69, 96, 0.25);
-  color: #f87171;
-  border: 1px solid rgba(233, 69, 96, 0.4);
-}
-
 /* ============================================================
    BOTTOM SCOREBOARD
    ============================================================ */
@@ -272,16 +289,16 @@ html, body {
   bottom: 0;
   left: 50%;
   transform: translateX(-50%);
-  width: 1200px;
+  width: 1280px;
   display: flex;
-  background: linear-gradient(180deg, rgba(14, 16, 28, 0.94) 0%, rgba(8, 10, 18, 0.98) 100%);
+  align-items: stretch;
+  background: linear-gradient(180deg, #0e101c 0%, #080a12 100%);
   border-top: 1px solid rgba(255, 255, 255, 0.15);
   border-left: 1px solid rgba(255, 255, 255, 0.08);
   border-right: 1px solid rgba(255, 255, 255, 0.08);
   border-top-left-radius: 8px;
   border-top-right-radius: 8px;
   box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.6);
-  backdrop-filter: blur(8px);
   z-index: 40;
 }
 
@@ -289,10 +306,7 @@ html, body {
   flex: 1;
   display: flex;
   flex-direction: column;
-}
-
-.sb-team--blue {
-  border-right: 1px solid rgba(255, 255, 255, 0.1);
+  min-width: 0;
 }
 
 /* Single Player Row */
@@ -301,9 +315,14 @@ html, body {
   align-items: center;
   height: 38px;
   padding: 0 10px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
   position: relative;
   transition: background 0.2s ease;
+  gap: 8px;
+}
+
+.sb-row:last-child {
+  border-bottom: none;
 }
 
 .sb-row:hover {
@@ -311,20 +330,19 @@ html, body {
 }
 
 .sb-row--dead {
-  opacity: 0.55;
-  filter: grayscale(60%);
+  opacity: 0.6;
 }
 
 .sb-row--dead .sb-champ-img {
   filter: grayscale(100%);
 }
 
-/* Blue layout: Level, Champ, Name, CS/Gold, KDA, Items */
+/* Blue layout: Items -> Level -> Champ -> Name -> CS -> KDA -> [Center Diff] */
 .sb-team--blue .sb-row {
   flex-direction: row;
 }
 
-/* Red layout: Items, KDA, CS/Gold, Name, Champ, Level (mirrored) */
+/* Red layout (mirrored): [Center Diff] <- KDA <- CS <- Name <- Champ <- Level <- Items */
 .sb-team--red .sb-row {
   flex-direction: row-reverse;
 }
@@ -332,27 +350,28 @@ html, body {
 .sb-level {
   width: 20px;
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 800;
   color: var(--text-muted);
   text-align: center;
+  flex-shrink: 0;
 }
 
 .sb-champ-container {
   position: relative;
   width: 32px;
   height: 32px;
-  margin: 0 6px;
   border-radius: var(--border-radius);
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.2);
+  flex-shrink: 0;
 }
 
 .sb-team--blue .sb-champ-container {
-  border-color: rgba(10, 132, 255, 0.5);
+  border-color: rgba(10, 132, 255, 0.55);
 }
 
 .sb-team--red .sb-champ-container {
-  border-color: rgba(233, 69, 96, 0.5);
+  border-color: rgba(233, 69, 96, 0.55);
 }
 
 .sb-champ-img {
@@ -364,7 +383,7 @@ html, body {
 .sb-respawn-timer {
   position: absolute;
   inset: 0;
-  background: rgba(0, 0, 0, 0.75);
+  background: rgba(0, 0, 0, 0.78);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -374,10 +393,11 @@ html, body {
 }
 
 .sb-player-name {
-  width: 105px;
+  flex: 1;
+  min-width: 90px;
   font-size: var(--font-size-player);
   font-weight: 700;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.4px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -388,39 +408,35 @@ html, body {
   text-align: right;
 }
 
-.sb-stats {
-  display: flex;
-  flex-direction: column;
-  width: 70px;
-  padding: 0 4px;
-}
-
-.sb-gold-cs {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--gold-color);
-  font-variant-numeric: tabular-nums;
-}
-
 .sb-cs {
-  color: var(--text-muted);
-  font-size: 10px;
+  width: 46px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #eab308;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.sb-team--red .sb-cs {
+  text-align: left;
 }
 
 .sb-kda {
-  width: 65px;
+  width: 68px;
   font-size: 12px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   text-align: center;
   color: #e2e8f0;
+  flex-shrink: 0;
 }
 
 .sb-items {
   display: flex;
   gap: 3px;
   align-items: center;
-  margin: 0 6px;
+  flex-shrink: 0;
 }
 
 .sb-item-slot {
@@ -437,4 +453,88 @@ html, body {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+/* ============================================================
+   CENTER LANE GOLD DIFFERENCE COLUMN (matches Attachment 2)
+   ============================================================ */
+.sb-diff {
+  width: 86px;
+  display: flex;
+  flex-direction: column;
+  background: rgba(6, 8, 16, 0.65);
+  border-left: 1px solid rgba(255, 255, 255, 0.08);
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+  flex-shrink: 0;
+}
+
+.sb-diff-cell {
+  position: relative;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  font-size: 12px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: #f8fafc;
+  letter-spacing: 0.3px;
+}
+
+.sb-diff-cell:last-child {
+  border-bottom: none;
+}
+
+.sb-diff-cell--even {
+  color: var(--text-muted);
+}
+
+/* Colored side indicator pointing toward the ahead lane opponent */
+.sb-diff-cell--blue::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 4px;
+  bottom: 4px;
+  width: 4px;
+  background: var(--blue-color);
+  border-top-right-radius: 2px;
+  border-bottom-right-radius: 2px;
+  box-shadow: 0 0 8px var(--blue-color);
+}
+
+.sb-diff-cell--blue::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
+  border-left: 5px solid var(--blue-color);
+}
+
+.sb-diff-cell--red::before {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: 4px;
+  bottom: 4px;
+  width: 4px;
+  background: var(--red-color);
+  border-top-left-radius: 2px;
+  border-bottom-left-radius: 2px;
+  box-shadow: 0 0 8px var(--red-color);
+}
+
+.sb-diff-cell--red::after {
+  content: '';
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
+  border-right: 5px solid var(--red-color);
 }

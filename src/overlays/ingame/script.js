@@ -5,10 +5,12 @@
 
 'use strict';
 
+const POSITION_ORDER = { TOP: 0, JUNGLE: 1, MIDDLE: 2, BOTTOM: 3, UTILITY: 4 };
+
 let state = {
   config: null,
   inGame: null,
-  ddVersion: '14.24.1',
+  ddVersion: '15.1.1',
 };
 
 // ─────────────────────── WebSocket Connection ───────────────────────
@@ -18,6 +20,7 @@ const ws = connectWebSocket('ws://localhost:8080', {
       case 'config_update':
         state.config = msg.payload;
         applyConfig(msg.payload);
+        if (state.inGame) renderInGame(state.inGame);
         break;
       case 'game_state_update':
         if (msg.payload) {
@@ -36,7 +39,6 @@ function applyConfig(config) {
 
   if (config.theme) applyTheme(config.theme, config.teams);
 
-  // Apply team info
   const teams = config.teams;
   if (teams) {
     const blue = teams.blue;
@@ -49,12 +51,10 @@ function applyConfig(config) {
     setImage('hdr-red-logo', red.logoPath);
   }
 
-  // Match / Series score
   if (config.match) {
     renderMatchScore(config.match);
   }
 
-  // Scoreboard visibility toggles
   if (config.visibility) {
     toggleScoreboardColumns(config.visibility);
   }
@@ -67,7 +67,6 @@ function renderMatchScore(match) {
 
   const winsNeeded = match.format === 'bo1' ? 1 : match.format === 'bo3' ? 2 : 3;
 
-  // Blue score boxes
   blueBoxContainer.innerHTML = '';
   for (let i = 0; i < winsNeeded; i++) {
     const box = document.createElement('div');
@@ -75,7 +74,6 @@ function renderMatchScore(match) {
     blueBoxContainer.appendChild(box);
   }
 
-  // Red score boxes
   redBoxContainer.innerHTML = '';
   for (let i = 0; i < winsNeeded; i++) {
     const box = document.createElement('div');
@@ -85,13 +83,28 @@ function renderMatchScore(match) {
 }
 
 function toggleScoreboardColumns(vis) {
-  const goldDiffEl = document.getElementById('gold-diff');
-  if (goldDiffEl && vis.showGoldDifference === false) {
-    goldDiffEl.style.display = 'none';
+  const diffCol = document.getElementById('sb-diff');
+  if (diffCol) {
+    diffCol.style.display = vis.showGoldDifference === false ? 'none' : '';
+  }
+
+  if (vis.showGoldDifference === false) {
+    hideEl('hdr-blue-gold-diff');
+    hideEl('hdr-red-gold-diff');
   }
 }
 
 // ─────────────────────── Render In-Game Stats ───────────────────────
+function sortByLane(players) {
+  const hasPositions = players.some((p) => POSITION_ORDER[p.position] !== undefined);
+  if (!hasPositions) return players;
+  return [...players].sort((a, b) => {
+    const pa = POSITION_ORDER[a.position] ?? 99;
+    const pb = POSITION_ORDER[b.position] ?? 99;
+    return pa - pb;
+  });
+}
+
 function renderInGame(data) {
   if (!data) return;
 
@@ -104,53 +117,60 @@ function renderInGame(data) {
   const blueTeam = data.blueTeam || {};
   const redTeam = data.redTeam || {};
 
-  setText('hdr-blue-gold', formatGold(blueTeam.totalGold || 0));
+  const blueGold = blueTeam.totalGold || 0;
+  const redGold = redTeam.totalGold || 0;
+
+  setText('hdr-blue-gold', formatGold(blueGold));
   setText('hdr-blue-kills', String(blueTeam.totalKills || 0));
 
-  setText('hdr-red-gold', formatGold(redTeam.totalGold || 0));
+  setText('hdr-red-gold', formatGold(redGold));
   setText('hdr-red-kills', String(redTeam.totalKills || 0));
 
-  // 3. Gold Difference
-  renderGoldDifference(blueTeam.totalGold || 0, redTeam.totalGold || 0);
+  // 3. Team Gold Difference (>= 500 threshold, under leading team's total gold)
+  renderTeamGoldDifference(blueGold, redGold);
 
   // 4. Objectives (Drakes)
   renderObjectives('hdr-blue-drakes', blueTeam.dragons || []);
   renderObjectives('hdr-red-drakes', redTeam.dragons || []);
 
-  // 5. Scoreboard Players
+  // 5. Scoreboard Players & Lane Gold Differences
   if (Array.isArray(data.players)) {
-    const bluePlayers = data.players.filter((p) => p.team === 'blue');
-    const redPlayers = data.players.filter((p) => p.team === 'red');
+    const bluePlayers = sortByLane(data.players.filter((p) => p.team === 'blue'));
+    const redPlayers = sortByLane(data.players.filter((p) => p.team === 'red'));
 
     renderTeamScoreboard('sb-blue', bluePlayers, 'blue');
     renderTeamScoreboard('sb-red', redPlayers, 'red');
+    renderLaneGoldDiffs(bluePlayers, redPlayers);
   }
 }
 
-function renderGoldDifference(blueGold, redGold) {
-  const diffEl = document.getElementById('gold-diff');
-  if (!diffEl) return;
+function renderTeamGoldDifference(blueGold, redGold) {
+  const blueDiffEl = document.getElementById('hdr-blue-gold-diff');
+  const redDiffEl = document.getElementById('hdr-red-gold-diff');
+  if (!blueDiffEl || !redDiffEl) return;
+
+  blueDiffEl.classList.remove('is-visible');
+  redDiffEl.classList.remove('is-visible');
 
   if (state.config?.visibility?.showGoldDifference === false) {
-    diffEl.style.display = 'none';
     return;
   }
 
   const diff = blueGold - redGold;
-  const absDiff = Math.abs(diff);
+  const absDiff = Math.round(Math.abs(diff));
 
-  if (absDiff < 200) {
-    diffEl.style.display = 'none';
+  // Only show team gold difference when >= 500
+  if (absDiff < 500) {
     return;
   }
 
-  const formatted = formatGold(absDiff);
+  const formatted = `+${formatGold(absDiff)}`;
   if (diff > 0) {
-    diffEl.textContent = `+${formatted}`;
-    diffEl.className = 'gold-diff gold-diff--blue';
+    blueDiffEl.textContent = formatted;
+    blueDiffEl.classList.add('is-visible');
   } else {
-    diffEl.textContent = `+${formatted}`;
-    diffEl.className = 'gold-diff gold-diff--red';
+    redDiffEl.textContent = formatted;
+    redDiffEl.classList.add('is-visible');
   }
 }
 
@@ -172,22 +192,13 @@ function renderTeamScoreboard(containerId, players, side) {
   const container = document.getElementById(containerId);
   if (!container) return;
 
-  // Build 5 player rows if not present
+  const vis = state.config?.visibility || {};
+
+  // Build 5 player rows if not present (without individual player gold)
   while (container.children.length < 5) {
     const row = document.createElement('div');
     row.className = `sb-row sb-row--${side}`;
     row.innerHTML = `
-      <span class="sb-level">--</span>
-      <div class="sb-champ-container">
-        <img class="sb-champ-img" src="" alt="" />
-        <span class="sb-respawn-timer" style="display:none;"></span>
-      </div>
-      <span class="sb-player-name">---</span>
-      <div class="sb-stats">
-        <span class="sb-gold-cs">0g</span>
-        <span class="sb-cs">0 CS</span>
-      </div>
-      <span class="sb-kda">0/0/0</span>
       <div class="sb-items">
         <div class="sb-item-slot"></div>
         <div class="sb-item-slot"></div>
@@ -196,14 +207,29 @@ function renderTeamScoreboard(containerId, players, side) {
         <div class="sb-item-slot"></div>
         <div class="sb-item-slot"></div>
       </div>
+      <span class="sb-level">--</span>
+      <div class="sb-champ-container">
+        <img class="sb-champ-img" src="" alt="" />
+        <span class="sb-respawn-timer" style="display:none;"></span>
+      </div>
+      <span class="sb-player-name">---</span>
+      <span class="sb-cs">0</span>
+      <span class="sb-kda">0/0/0</span>
     `;
     container.appendChild(row);
   }
 
   const rows = container.querySelectorAll('.sb-row');
-  players.slice(0, 5).forEach((p, index) => {
+  for (let index = 0; index < 5; index++) {
     const row = rows[index];
-    if (!row) return;
+    const p = players[index];
+    if (!row) continue;
+
+    if (!p) {
+      row.style.visibility = 'hidden';
+      continue;
+    }
+    row.style.visibility = 'visible';
 
     // Dead state & respawn
     row.classList.toggle('sb-row--dead', !!p.isDead);
@@ -228,51 +254,108 @@ function renderTeamScoreboard(containerId, players, side) {
       if (champImg.src !== iconUrl) champImg.src = iconUrl;
     }
 
-    // Player Name (comes directly from Riot API)
+    // Player Name (from Riot API)
     const nameEl = row.querySelector('.sb-player-name');
     if (nameEl) {
-      // Use summonerName or riotId
       const name = p.riotId || p.summonerName || 'Player';
       nameEl.textContent = name;
       nameEl.title = name;
     }
 
-    // Gold & CS
-    const goldCsEl = row.querySelector('.sb-gold-cs');
-    if (goldCsEl) goldCsEl.textContent = `${formatGold(p.gold || 0)}`;
-
+    // CS
     const csEl = row.querySelector('.sb-cs');
-    if (csEl) csEl.textContent = `${p.creepScore || 0} CS`;
+    if (csEl) {
+      csEl.style.display = vis.showCSInScoreboard === false ? 'none' : '';
+      csEl.textContent = String(p.creepScore || 0);
+    }
 
     // KDA
     const kdaEl = row.querySelector('.sb-kda');
-    if (kdaEl) kdaEl.textContent = `${p.kills || 0}/${p.deaths || 0}/${p.assists || 0}`;
+    if (kdaEl) {
+      kdaEl.style.display = vis.showKDAInScoreboard === false ? 'none' : '';
+      kdaEl.textContent = `${p.kills || 0}/${p.deaths || 0}/${p.assists || 0}`;
+    }
 
     // Items (6 standard slots)
-    const itemSlots = row.querySelectorAll('.sb-item-slot');
-    const items = p.items || [];
-    itemSlots.forEach((slot, sIdx) => {
-      const item = items[sIdx];
-      if (item && item.itemId) {
-        const itemUrl = getItemIconUrl(item.itemId, state.ddVersion);
-        let img = slot.querySelector('img');
-        if (!img) {
-          img = document.createElement('img');
-          img.className = 'sb-item-img';
-          slot.appendChild(img);
+    const itemsContainer = row.querySelector('.sb-items');
+    if (itemsContainer) {
+      itemsContainer.style.display = vis.showItemsInScoreboard === false ? 'none' : 'flex';
+      const itemSlots = itemsContainer.querySelectorAll('.sb-item-slot');
+      const items = p.items || [];
+      itemSlots.forEach((slot, sIdx) => {
+        const item = items[sIdx];
+        if (item && item.itemId) {
+          const itemUrl = getItemIconUrl(item.itemId, state.ddVersion);
+          let img = slot.querySelector('img');
+          if (!img) {
+            img = document.createElement('img');
+            img.className = 'sb-item-img';
+            slot.appendChild(img);
+          }
+          if (img.src !== itemUrl) img.src = itemUrl;
+        } else {
+          slot.innerHTML = '';
         }
-        if (img.src !== itemUrl) img.src = itemUrl;
-      } else {
-        slot.innerHTML = '';
-      }
-    });
-  });
+      });
+    }
+  }
+}
+
+function renderLaneGoldDiffs(bluePlayers, redPlayers) {
+  const container = document.getElementById('sb-diff');
+  if (!container) return;
+
+  if (state.config?.visibility?.showGoldDifference === false) {
+    container.style.display = 'none';
+    return;
+  }
+  container.style.display = '';
+
+  while (container.children.length < 5) {
+    const cell = document.createElement('div');
+    cell.className = 'sb-diff-cell sb-diff-cell--even';
+    cell.textContent = '-';
+    container.appendChild(cell);
+  }
+
+  const cells = container.querySelectorAll('.sb-diff-cell');
+  for (let i = 0; i < 5; i++) {
+    const cell = cells[i];
+    const bp = bluePlayers[i];
+    const rp = redPlayers[i];
+    if (!cell) continue;
+
+    if (!bp || !rp) {
+      cell.className = 'sb-diff-cell sb-diff-cell--even';
+      cell.textContent = '-';
+      continue;
+    }
+
+    const diff = (bp.gold || 0) - (rp.gold || 0);
+    const absDiff = Math.round(Math.abs(diff));
+
+    if (absDiff === 0) {
+      cell.className = 'sb-diff-cell sb-diff-cell--even';
+      cell.textContent = '0';
+    } else if (diff > 0) {
+      cell.className = 'sb-diff-cell sb-diff-cell--blue';
+      cell.textContent = formatGold(absDiff);
+    } else {
+      cell.className = 'sb-diff-cell sb-diff-cell--red';
+      cell.textContent = formatGold(absDiff);
+    }
+  }
 }
 
 // ─────────────────────── DOM Helpers ───────────────────────
 function setText(id, text) {
   const el = document.getElementById(id);
   if (el) el.textContent = text ?? '';
+}
+
+function hideEl(id) {
+  const el = document.getElementById(id);
+  if (el) el.classList.remove('is-visible');
 }
 
 function setImage(id, src) {
