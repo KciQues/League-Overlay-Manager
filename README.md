@@ -11,13 +11,20 @@ Aplicação para criação, personalização e transmissão de overlays profissi
 - **League of Legends** (opcional para testes, pois a aplicação inclui **Modo de Simulação** completo).
 
 ### Passo a Passo
-1. No terminal, dentro da pasta do projeto, inicie o servidor e a interface:
+1. Clone o repositório, acesse a pasta raiz do projeto (onde fica o `package.json`) e instale as dependências:
+   ```bash
+   git clone https://github.com/KciQues/League-Overlay-Manager.git
+   cd League-Overlay-Manager
+   npm install
+   ```
+
+2. Inicie o servidor e a interface web:
    ```bash
    npm run dev
    ```
    * Isso inicializa o servidor de overlays em `http://localhost:3030`, o servidor de dados WebSocket em `ws://localhost:8080`, e a interface de gerenciamento em `http://localhost:5173`.
 
-2. Para rodar diretamente como aplicativo Desktop via Electron:
+3. Ou, para rodar diretamente como aplicativo Desktop via Electron:
    ```bash
    npm run dev:electron
    ```
