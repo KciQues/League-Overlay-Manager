@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Champion Select Overlay</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="overlay" class="overlay">
+
+    <!-- TOP BANS BAR -->
+    <div class="bans-bar">
+      <div class="bans-bar__team bans-bar__team--blue">
+        <div id="blue-bans" class="bans-list bans-list--blue"></div>
+      </div>
+      <div class="bans-bar__center">
+        <span class="bans-label">SERIES BAN</span>
+      </div>
+      <div class="bans-bar__team bans-bar__team--red">
+        <div id="red-bans" class="bans-list bans-list--red"></div>
+      </div>
+    </div>
+
+    <!-- MAIN PICKS AREA -->
+    <div class="picks-area">
+
+      <!-- BLUE SIDE PICKS -->
+      <div class="team-picks team-picks--blue" id="blue-picks">
+        <!-- filled by JS: 5 .pick-slot elements -->
+      </div>
+
+      <!-- CENTER INFO -->
+      <div class="center-info">
+        <div class="center-info__coaches">
+          <div id="blue-coach" class="coach-badge coach-badge--blue"></div>
+          <div id="red-coach"  class="coach-badge coach-badge--red"></div>
+        </div>
+
+        <div class="center-info__teams">
+          <div class="team-logo-block team-logo-block--blue">
+            <img id="blue-logo" class="team-logo" src="" alt="" />
+            <span id="blue-name" class="team-name team-name--blue">BLUE</span>
+          </div>
+
+          <div class="center-info__vs">
+            <div id="series-score" class="series-score"></div>
+            <img class="lol-icon" src="https://raw.communitydragon.org/latest/assets/ux/summonersrift/loading/sruap_misc_b_icon.png" alt="LoL" />
+            <div class="side-label">
+              <span id="blue-side-label" class="side-tag side-tag--blue">BLUE SIDE</span>
+              <span class="side-sep">▶</span>
+              <span id="pick-order-label" class="side-tag side-tag--white">1ST PICK</span>
+            </div>
+          </div>
+
+          <div class="team-logo-block team-logo-block--red">
+            <span id="red-name" class="team-name team-name--red">RED</span>
+            <img id="red-logo" class="team-logo" src="" alt="" />
+          </div>
+        </div>
+
+        <div class="center-info__meta">
+          <div id="tournament-block" class="tournament-block">
+            <img id="tournament-logo" class="tournament-logo" src="" alt="" />
+            <span id="tournament-name" class="tournament-name"></span>
+          </div>
+          <div id="patch-block" class="patch-block">
+            <span id="patch-version" class="patch-version">PATCH 26.20</span>
+          </div>
+        </div>
+
+        <div class="timer-block">
+          <div id="phase-label" class="phase-label">PICK & BAN</div>
+          <div id="timer-display" class="timer-display">00</div>
+        </div>
+      </div>
+
+      <!-- RED SIDE PICKS -->
+      <div class="team-picks team-picks--red" id="red-picks">
+        <!-- filled by JS -->
+      </div>
+    </div>
+
+  </div>
+
+  <script src="../shared/utils.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>

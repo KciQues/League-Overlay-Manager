@@ -1,0 +1,471 @@
+/* ============================================================
+   Champion Select Overlay — Styles
+   All colors, fonts and sizes use CSS custom properties so
+   they can be overridden at runtime by script.js from the
+   user's overlay config.
+   ============================================================ */
+
+/* ---------- CSS Variables (defaults) ---------- */
+:root {
+  --blue-color:        #0a84ff;
+  --blue-color-dark:   #003d7a;
+  --red-color:         #e94560;
+  --red-color-dark:    #7a0020;
+  --bg-primary:        #1a1a2e;
+  --bg-secondary:      #16213e;
+  --text-color:        #ffffff;
+  --text-muted:        #a0a8c0;
+  --accent-color:      #e94560;
+  --font-family:       'Inter', 'Segoe UI', Arial, sans-serif;
+  --font-size-player:  13px;
+  --font-size-team:    22px;
+  --font-size-score:   28px;
+  --font-size-timer:   20px;
+  --font-size-label:   10px;
+  --border-radius:     4px;
+  --overlay-opacity:   1;
+}
+
+/* ---------- Reset & base ---------- */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  width: 1920px;
+  height: 1080px;
+  overflow: hidden;
+  background: transparent;
+  font-family: var(--font-family);
+  color: var(--text-color);
+  font-size: 14px;
+}
+
+/* ---------- Root overlay ---------- */
+.overlay {
+  width: 1920px;
+  height: 1080px;
+  display: flex;
+  flex-direction: column;
+  opacity: var(--overlay-opacity);
+}
+
+/* ============================================================
+   BANS BAR (top strip)
+   ============================================================ */
+.bans-bar {
+  width: 100%;
+  height: 72px;
+  display: flex;
+  align-items: center;
+  background: linear-gradient(180deg, rgba(10,10,20,0.92) 0%, rgba(10,10,20,0.75) 100%);
+  backdrop-filter: blur(4px);
+  border-bottom: 1px solid rgba(255,255,255,0.08);
+}
+
+.bans-bar__team {
+  flex: 1;
+  display: flex;
+  align-items: center;
+}
+
+.bans-bar__team--blue { justify-content: flex-start; padding-left: 32px; }
+.bans-bar__team--red  { justify-content: flex-end;   padding-right: 32px; }
+
+.bans-bar__center {
+  width: 480px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bans-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+/* Bans list */
+.bans-list { display: flex; gap: 6px; align-items: center; }
+
+.ban-slot {
+  width: 48px;
+  height: 48px;
+  border-radius: var(--border-radius);
+  overflow: hidden;
+  position: relative;
+  border: 2px solid transparent;
+  transition: all 0.3s ease;
+}
+
+.ban-slot--blue { border-color: rgba(10,132,255,0.5); }
+.ban-slot--red  { border-color: rgba(233,69,96,0.5); }
+
+.ban-slot img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: grayscale(60%) brightness(0.7);
+}
+
+.ban-slot::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(0,0,0,0.5);
+}
+
+.ban-slot--empty {
+  background: rgba(255,255,255,0.05);
+  border-style: dashed;
+}
+
+/* ============================================================
+   PICKS AREA (main)
+   ============================================================ */
+.picks-area {
+  flex: 1;
+  display: flex;
+  align-items: stretch;
+}
+
+/* ---------- Team picks columns ---------- */
+.team-picks {
+  width: 390px;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+}
+
+.team-picks--blue { flex-direction: column; }
+.team-picks--red  { flex-direction: column; }
+
+/* Individual pick slot */
+.pick-slot {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+  transition: all 0.4s ease;
+}
+
+.pick-slot__splash {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+  transform: scale(1.05);
+  transition: transform 0.6s ease, opacity 0.4s ease;
+  opacity: 0;
+}
+
+.pick-slot__splash.loaded { opacity: 1; transform: scale(1); }
+
+/* Blue picks: splash on left, name on bottom-left */
+.team-picks--blue .pick-slot__splash { object-position: left top; }
+/* Red picks: splash on right, mirrored */
+.team-picks--red  .pick-slot__splash { object-position: right top; transform: scale(1.05) scaleX(-1); }
+.team-picks--red  .pick-slot__splash.loaded { transform: scale(1) scaleX(-1); }
+
+/* Gradient overlay on picks */
+.pick-slot::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.team-picks--blue .pick-slot::before {
+  background: linear-gradient(to right, rgba(0,0,0,0.6) 0%, transparent 50%);
+}
+.team-picks--red .pick-slot::before {
+  background: linear-gradient(to left, rgba(0,0,0,0.6) 0%, transparent 50%);
+}
+
+/* Player name bar */
+.pick-slot__info {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  padding: 6px 12px 10px;
+  background: linear-gradient(0deg, rgba(0,0,0,0.85) 0%, transparent 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pick-slot__player {
+  font-size: var(--font-size-player);
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--text-color);
+  line-height: 1;
+}
+
+.pick-slot__champion {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-muted);
+  line-height: 1;
+}
+
+.pick-slot__position-icon {
+  width: 14px;
+  height: 14px;
+  opacity: 0.7;
+}
+
+/* Active pick glow */
+.pick-slot--active::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border: 3px solid var(--accent-color);
+  animation: pulse-border 1.2s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.pick-slot--active.pick-slot--blue::after { border-color: var(--blue-color); }
+.pick-slot--active.pick-slot--red::after  { border-color: var(--red-color); }
+
+/* Empty pick slot */
+.pick-slot--empty .pick-slot__splash { display: none; }
+.pick-slot--empty {
+  background: rgba(255,255,255,0.03);
+  border-bottom: 1px solid rgba(255,255,255,0.05);
+}
+
+/* ============================================================
+   CENTER INFO
+   ============================================================ */
+.center-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 24px 24px;
+  background: linear-gradient(180deg,
+    rgba(10,10,20,0.88) 0%,
+    rgba(26,26,46,0.75) 50%,
+    rgba(10,10,20,0.88) 100%
+  );
+  backdrop-filter: blur(8px);
+  border-left: 1px solid rgba(255,255,255,0.06);
+  border-right: 1px solid rgba(255,255,255,0.06);
+}
+
+/* Coaches */
+.center-info__coaches {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+
+.coach-badge {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.coach-badge__label {
+  font-size: 9px;
+  opacity: 0.6;
+  letter-spacing: 1.5px;
+}
+
+.coach-badge__name { font-size: 11px; color: var(--text-color); }
+
+/* Team logos and names */
+.center-info__teams {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 16px;
+  flex: 1;
+  max-height: 280px;
+}
+
+.team-logo-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  min-width: 120px;
+}
+
+.team-logo {
+  width: 90px;
+  height: 90px;
+  object-fit: contain;
+  filter: drop-shadow(0 0 16px rgba(0,0,0,0.6));
+  transition: transform 0.3s ease;
+}
+
+.team-logo:hover { transform: scale(1.05); }
+
+.team-name {
+  font-size: var(--font-size-team);
+  font-weight: 900;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+
+.team-name--blue { color: var(--blue-color); }
+.team-name--red  { color: var(--red-color); }
+
+/* VS / center block */
+.center-info__vs {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+}
+
+.lol-icon {
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
+  opacity: 0.9;
+}
+
+.series-score {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.score-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: rgba(255,255,255,0.15);
+  transition: background 0.4s ease;
+}
+
+.score-dot--blue-filled { background: var(--blue-color); box-shadow: 0 0 8px var(--blue-color); }
+.score-dot--red-filled  { background: var(--red-color);  box-shadow: 0 0 8px var(--red-color); }
+
+.side-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+}
+
+.side-tag { text-transform: uppercase; }
+.side-tag--blue  { color: var(--blue-color); }
+.side-tag--red   { color: var(--red-color); }
+.side-tag--white { color: var(--text-muted); }
+
+.side-sep { color: var(--text-muted); font-size: 10px; }
+
+/* Meta: tournament + patch */
+.center-info__meta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.tournament-block {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tournament-logo {
+  height: 36px;
+  width: auto;
+  object-fit: contain;
+  opacity: 0.9;
+}
+
+.tournament-name {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.patch-version {
+  font-size: var(--font-size-label);
+  font-weight: 500;
+  letter-spacing: 2px;
+  color: rgba(255,255,255,0.4);
+  text-transform: uppercase;
+}
+
+/* Timer */
+.timer-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.phase-label {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+.timer-display {
+  font-size: var(--font-size-timer);
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-color);
+  min-width: 48px;
+  text-align: center;
+  transition: color 0.3s ease;
+}
+
+.timer-display--urgent { color: var(--accent-color); }
+
+/* ============================================================
+   Animations
+   ============================================================ */
+@keyframes pulse-border {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.4; }
+}
+
+@keyframes reveal-pick {
+  from { opacity: 0; transform: scale(1.1); }
+  to   { opacity: 1; transform: scale(1); }
+}
+
+@keyframes ban-stamp {
+  0%   { transform: scale(1.4) rotate(-10deg); opacity: 0; }
+  60%  { transform: scale(0.95) rotate(2deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0deg); opacity: 1; }
+}
+
+.pick-slot--revealed .pick-slot__splash.loaded {
+  animation: reveal-pick 0.5s ease forwards;
+}
+
+.ban-slot--new {
+  animation: ban-stamp 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+}
