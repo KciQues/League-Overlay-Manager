@@ -1,9 +1,103 @@
 // Converts the raw Live Client Data payload (/allgamedata) into the
-// normalised InGameState consumed by the manager UI and the overlays.
+// normalised InGameState consumed by the manager UI and the overlays,
+// applying verified Season 2026 economy rules from gold-data.json.
+
+import {
+  GOLD_DATA,
+  getPassiveGoldAtTime,
+  estimateCumulativeCsGold,
+  getTurretDestructionEconomy,
+  getEpicObjectiveGold,
+  getBaseKillGoldForLevel,
+  getSupportEconomyForItems,
+} from './gold-economy.js';
 
 const DDRAGON_FIXES = { Fiddlesticks: 'FiddleSticks' };
 const POSITION_ORDER = { TOP: 0, JUNGLE: 1, MIDDLE: 2, BOTTOM: 3, UTILITY: 4 };
-const SUPPORT_ITEM_IDS = new Set([3865, 3866, 3867, 3869, 3870, 3871, 3876, 3877]);
+
+function getBountyConfig() {
+  const cb = GOLD_DATA.championsAndBounties ?? {};
+  const pos = cb.positiveBounty ?? {};
+  const posNum = pos.numericParameters ?? {};
+  const neg = cb.negativeBountyDevaluation ?? {};
+  const negNum = neg.numericParameters ?? {};
+  return {
+    firstBloodBonus: cb.firstBlood?.bonusGold ?? 100,
+    assistRatio: cb.assistPool?.ratioOfEffectiveBaseKillGold ?? 0.5,
+    killAssistBountyRate: posNum.killAssistBountyRate ?? 0.2925,
+    farmBountyRate: posNum.farmBountyRate ?? 0.057,
+    initialBuffer: posNum.initialBuffer ?? pos.patch14_21BaseRates?.initialBuffer ?? 100,
+    displayMinGold: pos.displayMinimumGold ?? 150,
+    displayStepGold: pos.displayStepGold ?? 50,
+    devalueRate: negNum.devaluePerGoldGivenOnDeath ?? (1 / 3.5),
+    reincrementRate: negNum.reincrementPerGoldEarned ?? (1 / 7),
+    minKillFloor: neg.minimumKillGoldFloor ?? 100,
+  };
+}
+
+function advancePlayerBounty(bounty, idx, eventTime, gameTime, cfg) {
+  const t = Math.max(0, Number(eventTime) || 0);
+  const prevT = bounty.lastTime[idx];
+  const farmDelta = gameTime > 0 && t > prevT
+    ? bounty.totalFarmGold[idx] * Math.min(1, (t - prevT) / gameTime)
+    : 0;
+  bounty.lastTime[idx] = Math.max(prevT, t);
+
+  const kaGold = bounty.pendingKillAssist[idx];
+  const otherGold = bounty.pendingOther[idx];
+  bounty.pendingKillAssist[idx] = 0;
+  bounty.pendingOther[idx] = 0;
+
+  const totalEarned = farmDelta + kaGold + otherGold;
+  if (totalEarned <= 0) return;
+
+  let remainingFrac = 1;
+  if (bounty.devaluation[idx] > 0) {
+    const goldToClear = bounty.devaluation[idx] / cfg.reincrementRate;
+    if (totalEarned <= goldToClear) {
+      bounty.devaluation[idx] -= totalEarned * cfg.reincrementRate;
+      return;
+    }
+    bounty.devaluation[idx] = 0;
+    remainingFrac = (totalEarned - goldToClear) / totalEarned;
+  }
+
+  bounty.rawPositive[idx] +=
+    kaGold * remainingFrac * cfg.killAssistBountyRate +
+    farmDelta * remainingFrac * cfg.farmBountyRate;
+}
+
+function estimateVictimLevel(victimPlayer, eventTime, gameTime, recordedLevel) {
+  if (typeof recordedLevel === 'number' && recordedLevel >= 1) return recordedLevel;
+  const currentLvl = victimPlayer?.level ?? 1;
+  if (gameTime <= 0 || currentLvl <= 1) return currentLvl;
+  const ratio = Math.min(1, Math.max(0, (Number(eventTime) || 0) / gameTime));
+  return Math.min(currentLvl, Math.max(1, Math.round(1 + ratio * (currentLvl - 1))));
+}
+
+function computeBotRoleQuestBonus(player, cs, gameMode, useLiveEvents, tracker) {
+  if (player.position !== 'BOTTOM' || gameMode === 'ARAM') return 0;
+  const itemList = player.items ?? [];
+  const hasSeventhSlot = itemList.some((i) => i.slot === 6) || itemList.length >= 7;
+  if (!hasSeventhSlot) return 0;
+
+  const cfg = GOLD_DATA.roleQuests?.roles?.BOTTOM ?? {};
+  const lumpSum = cfg.lumpSumGold ?? 300;
+  const perMinion = cfg.bonusGoldPerMinion ?? 2;
+  const perTakedown = cfg.bonusGoldPerTakedown ?? 40;
+  const approxCompletionCs = 110;
+
+  if (useLiveEvents && tracker) {
+    const takedowns = (player.scores?.kills ?? 0) + (player.scores?.assists ?? 0);
+    const postTakedowns = Math.max(0, takedowns - (tracker.botQuest?.takedownsAtCompletion ?? takedowns));
+    const preAttachPostMinions = !tracker.botQuest?.observedBeforeCompletion
+      ? Math.max(0, (tracker.baselineCs ?? cs) - approxCompletionCs)
+      : 0;
+    return lumpSum + postTakedowns * perTakedown + preAttachPostMinions * perMinion;
+  }
+
+  return lumpSum + Math.max(0, cs - approxCompletionCs) * perMinion;
+}
 
 function ddragonId(p) {
   const raw = String(p.rawChampionName || '').replace('game_character_displayname_', '');
@@ -26,16 +120,22 @@ function sortByPosition(players) {
   });
 }
 
-export function transformAllGameData(data, ddVersion) {
+export function transformAllGameData(data, ddVersion, liveEvents = null) {
   if (!data || !Array.isArray(data.allPlayers)) return null;
 
   const gameTime = data.gameData?.gameTime ?? 0;
   const gameMode = data.gameData?.gameMode ?? '';
   const events = data.events?.Events ?? [];
 
+  if (liveEvents && typeof liveEvents.syncPlayers === 'function') {
+    liveEvents.syncPlayers(data.allPlayers, gameTime, gameMode, events);
+  }
+  const useLiveEvents = Boolean(liveEvents && typeof liveEvents.isActive === 'function' && liveEvents.isActive());
+
+  const n = data.allPlayers.length;
   const nameToIndex = new Map();
   const nameToTeam = new Map();
-  const eventBonus = new Array(data.allPlayers.length).fill(0);
+  const eventBonus = new Array(n).fill(0);
 
   data.allPlayers.forEach((p, idx) => {
     for (const k of playerKeys(p)) {
@@ -44,9 +144,30 @@ export function transformAllGameData(data, ddVersion) {
     }
   });
 
-  const addTeamGold = (orderOrChaos, amount) => {
+  const cfg = getBountyConfig();
+  const bounty = {
+    lastTime: new Array(n).fill(0),
+    devaluation: new Array(n).fill(0),
+    rawPositive: new Array(n).fill(0),
+    pendingKillAssist: new Array(n).fill(0),
+    pendingOther: new Array(n).fill(0),
+    totalFarmGold: data.allPlayers.map((p) => {
+      const apiCs = p.scores?.creepScore ?? 0;
+      return estimateCumulativeCsGold(apiCs, gameTime, gameMode, p.position || '');
+    }),
+  };
+
+  const creditPlayer = (idx, amount, bucket = 'other') => {
+    if (idx === undefined || amount <= 0) return;
+    eventBonus[idx] += amount;
+    if (bucket === 'killAssist') bounty.pendingKillAssist[idx] += amount;
+    else bounty.pendingOther[idx] += amount;
+  };
+
+  const creditTeam = (orderOrChaos, amount, bucket = 'other') => {
+    if (!orderOrChaos || amount <= 0) return;
     data.allPlayers.forEach((p, idx) => {
-      if (p.team === orderOrChaos) eventBonus[idx] += amount;
+      if (p.team === orderOrChaos) creditPlayer(idx, amount, bucket);
     });
   };
 
@@ -58,87 +179,138 @@ export function transformAllGameData(data, ddVersion) {
   const red = teamState();
   const sideOf = (orderOrChaos) => (orderOrChaos === 'ORDER' ? blue : red);
 
+  const fallbackAdj = useLiveEvents && typeof liveEvents.getFallbackAdjustments === 'function'
+    ? liveEvents.getFallbackAdjustments(events, gameTime)
+    : null;
+
+  const firstLiveTime = useLiveEvents ? liveEvents.firstLiveEventTime : null;
+  const observedPlates = Boolean(useLiveEvents && liveEvents.hasObservedTurretPlates);
   let firstBrickAwarded = false;
+
+  const awardEpic = (kindOrEventName, killerIdx, killerTeam, isElder = false) => {
+    const payout = getEpicObjectiveGold(kindOrEventName, isElder);
+    if (killerIdx !== undefined) creditPlayer(killerIdx, payout.killerBonus, 'other');
+    if (killerTeam) creditTeam(killerTeam, payout.globalPerPlayer, 'other');
+  };
 
   for (const e of events) {
     const killerTeam = nameToTeam.get(e.KillerName);
     const killerIdx = nameToIndex.get(e.KillerName);
+    const victimIdx = nameToIndex.get(e.VictimName);
 
     switch (e.EventName) {
       case 'FirstBlood': {
-        const recIdx = nameToIndex.get(e.Recipient);
-        if (recIdx !== undefined) eventBonus[recIdx] += 100;
+        creditPlayer(nameToIndex.get(e.Recipient), cfg.firstBloodBonus, 'killAssist');
         break;
       }
       case 'ChampionKill': {
-        if (killerIdx !== undefined) eventBonus[killerIdx] += 300;
+        const explicitKillGold = useLiveEvents && typeof liveEvents.getChampionKillExplicitGold === 'function'
+          ? liveEvents.getChampionKillExplicitGold(e.KillerName, e.VictimName, e.EventTime)
+          : null;
+
+        let baseForLvl = getBaseKillGoldForLevel(1);
+        let effectiveBase = baseForLvl;
+        let positiveShutdown = 0;
+
+        if (victimIdx !== undefined) {
+          advancePlayerBounty(bounty, victimIdx, e.EventTime, gameTime, cfg);
+          const recordedLvl = liveEvents?.recordedKillLevels?.get(e.EventID);
+          const vLvl = estimateVictimLevel(data.allPlayers[victimIdx], e.EventTime, gameTime, recordedLvl);
+          baseForLvl = getBaseKillGoldForLevel(vLvl);
+          effectiveBase = Math.max(cfg.minKillFloor, Math.min(baseForLvl, baseForLvl - bounty.devaluation[victimIdx]));
+
+          const netBounty = bounty.rawPositive[victimIdx] - cfg.initialBuffer;
+          if (netBounty >= cfg.displayMinGold) {
+            positiveShutdown = Math.floor(netBounty / cfg.displayStepGold) * cfg.displayStepGold;
+          }
+        }
+
+        const totalKillGold = explicitKillGold !== null ? explicitKillGold : effectiveBase + positiveShutdown;
+        const effectiveBaseForAssist = explicitKillGold !== null
+          ? Math.min(baseForLvl, explicitKillGold)
+          : effectiveBase;
+
+        creditPlayer(killerIdx, totalKillGold, 'killAssist');
+
         const assisters = Array.isArray(e.Assisters) ? e.Assisters : [];
         if (assisters.length > 0) {
-          const share = 150 / assisters.length;
-          for (const a of assisters) {
-            const aIdx = nameToIndex.get(a);
-            if (aIdx !== undefined) eventBonus[aIdx] += share;
+          const share = (cfg.assistRatio * effectiveBaseForAssist) / assisters.length;
+          for (const a of assisters) creditPlayer(nameToIndex.get(a), share, 'killAssist');
+        }
+
+        if (victimIdx !== undefined) {
+          bounty.rawPositive[victimIdx] = 0;
+          if (positiveShutdown <= 0 && (explicitKillGold === null || explicitKillGold <= baseForLvl)) {
+            bounty.devaluation[victimIdx] += effectiveBaseForAssist * cfg.devalueRate;
           }
         }
         break;
       }
       case 'TurretKilled': {
         // Turret_T1_* belongs to ORDER, so CHAOS destroyed it (and vice versa)
-        const m = /_T(1|2)_/.exec(e.TurretKilled || '');
+        const turretName = String(e.TurretKilled || '');
+        const m = /_T(1|2)_/.exec(turretName);
         const destroyingTeam = m ? (m[1] === '1' ? 'CHAOS' : 'ORDER') : killerTeam;
         if (m) (m[1] === '1' ? red : blue).towers++;
 
+        const includePlateFallback = !useLiveEvents || !observedPlates ||
+          (firstLiveTime !== null && e.EventTime <= firstLiveTime);
+        const turretEcon = getTurretDestructionEconomy(turretName, e.EventTime, includePlateFallback);
+
         if (destroyingTeam) {
-          addTeamGold(destroyingTeam, 50); // global turret gold per player
+          creditTeam(destroyingTeam, turretEcon.globalPerPlayer, 'other');
         }
-        const localTotal = firstBrickAwarded ? 250 : 400; // +150g first tower bonus
+
+        const firstTowerBonus = !firstBrickAwarded ? turretEcon.firstTurretBonus : 0;
         firstBrickAwarded = true;
+        const localTotal = turretEcon.localGold + firstTowerBonus;
+
         const localParticipants = [];
         if (killerIdx !== undefined) localParticipants.push(killerIdx);
         for (const a of e.Assisters ?? []) {
           const aIdx = nameToIndex.get(a);
-          if (aIdx !== undefined) localParticipants.push(aIdx);
+          if (aIdx !== undefined && !localParticipants.includes(aIdx)) localParticipants.push(aIdx);
         }
         if (localParticipants.length > 0) {
           const share = localTotal / localParticipants.length;
-          for (const idx of localParticipants) eventBonus[idx] += share;
+          for (const idx of localParticipants) creditPlayer(idx, share, 'other');
+        } else if (firstTowerBonus > 0 && destroyingTeam) {
+          creditTeam(destroyingTeam, firstTowerBonus / 5, 'other');
         }
         break;
       }
       case 'InhibKilled': {
         const m = /_T(1|2)_/.exec(e.InhibKilled || '');
         if (m) (m[1] === '1' ? red : blue).inhibitors++;
-        if (killerIdx !== undefined) eventBonus[killerIdx] += 50;
+        const inhibCfg = GOLD_DATA.structures?.inhibitor;
+        creditPlayer(killerIdx, inhibCfg?.killerGold ?? 50, 'other');
+        creditTeam(killerTeam, inhibCfg?.globalGoldPerPlayer ?? 0, 'other');
         break;
       }
-      case 'DragonKill':
+      case 'DragonKill': {
         if (killerTeam) sideOf(killerTeam).dragons.push({ type: e.DragonType || 'unknown', time: e.EventTime });
-        if (killerIdx !== undefined) eventBonus[killerIdx] += 25;
+        const isElder = String(e.DragonType || '').toLowerCase() === 'elder';
+        awardEpic('DragonKill', killerIdx, killerTeam, isElder);
         break;
+      }
       case 'BaronKill':
-        if (killerTeam) {
-          sideOf(killerTeam).barons++;
-          addTeamGold(killerTeam, 300);
-        }
-        if (killerIdx !== undefined) eventBonus[killerIdx] += 25;
+        if (killerTeam) sideOf(killerTeam).barons++;
+        awardEpic('BaronKill', killerIdx, killerTeam);
         break;
       case 'HeraldKill':
         if (killerTeam) sideOf(killerTeam).heralds++;
-        if (killerIdx !== undefined) eventBonus[killerIdx] += 100;
+        awardEpic('HeraldKill', killerIdx, killerTeam);
         break;
       case 'HordeKill':
-        if (killerTeam) addTeamGold(killerTeam, 10);
-        if (killerIdx !== undefined) eventBonus[killerIdx] += 20;
+        awardEpic('HordeKill', killerIdx, killerTeam);
+        break;
+      case 'AtakhanKill':
+        awardEpic('AtakhanKill', killerIdx, killerTeam);
         break;
     }
   }
 
-  // Starting & passive gold rules (Summoner's Rift vs ARAM)
-  const isAram = gameMode === 'ARAM';
-  const startGold = isAram ? 1400 : 500;
-  const passiveStart = isAram ? 60 : 110;
-  const passiveRate = isAram ? 5.0 : 2.04;
-  const passiveGold = Math.max(0, gameTime - passiveStart) * passiveRate;
+  const { startGold, passiveGold } = getPassiveGoldAtTime(gameTime, gameMode);
 
   const activeName = data.activePlayer?.summonerName;
   const activeCurrentGold = typeof data.activePlayer?.currentGold === 'number'
@@ -151,14 +323,25 @@ export function transformAllGameData(data, ddVersion) {
     }));
     const itemGold = (p.items ?? []).reduce((s, i) => s + (i.price || 0) * (i.count || 1), 0);
     const s = p.scores ?? {};
+    const itemList = p.items ?? [];
 
-    // Estimate total earned gold since Riot's local spectator API does not expose player gold directly
-    const isSupport = p.position === 'UTILITY' || (p.items ?? []).some((i) => SUPPORT_ITEM_IDS.has(i.itemID));
-    const supportQuestGold = isSupport && !isAram
-      ? Math.min(800, Math.max(0, gameTime - 120) * 1.35) + Math.max(0, gameTime - 110) * 0.3
-      : 0;
-    const csGold = (s.creepScore ?? 0) * 21;
-    let earnedGold = startGold + passiveGold + supportQuestGold + csGold + eventBonus[idx];
+    const tierTimes = useLiveEvents && typeof liveEvents.getPlayerSupportTierTimes === 'function'
+      ? liveEvents.getPlayerSupportTierTimes(p)
+      : null;
+    const supportEcon = getSupportEconomyForItems(itemList, gameTime, gameMode, tierTimes);
+    const supportQuestGold = supportEcon.questGold + supportEcon.passiveGp10;
+
+    const cs = s.creepScore ?? 0;
+    const csGold = useLiveEvents
+      ? liveEvents.getPlayerTrackedGold(p, cs, gameTime, gameMode, p.position || '')
+      : estimateCumulativeCsGold(cs, gameTime, gameMode, p.position || '');
+
+    const tracker = useLiveEvents && typeof liveEvents.findTrackerForPlayer === 'function'
+      ? liveEvents.findTrackerForPlayer(p)
+      : null;
+    const botQuestGold = computeBotRoleQuestBonus(p, cs, gameMode, useLiveEvents, tracker);
+    const fallbackDelta = fallbackAdj ? fallbackAdj.getForPlayer(p) : 0;
+    const earnedGold = startGold + passiveGold + supportQuestGold + botQuestGold + csGold + eventBonus[idx] + fallbackDelta;
 
     // If activePlayer gold is available (non-spectator), floor with inventory + unspent gold
     let floorGold = itemGold;
@@ -167,6 +350,10 @@ export function transformAllGameData(data, ddVersion) {
     }
 
     const gold = Math.round(Math.max(earnedGold, floorGold));
+
+    const trackedCs = useLiveEvents && typeof liveEvents.getPlayerTrackedCs === 'function'
+      ? liveEvents.getPlayerTrackedCs(p, cs)
+      : cs;
 
     const side = sideOf(p.team);
     side.totalGold += gold;
@@ -184,7 +371,7 @@ export function transformAllGameData(data, ddVersion) {
       kills: s.kills ?? 0,
       deaths: s.deaths ?? 0,
       assists: s.assists ?? 0,
-      creepScore: s.creepScore ?? 0,
+      creepScore: trackedCs,
       gold,
       items,
       isDead: !!p.isDead,

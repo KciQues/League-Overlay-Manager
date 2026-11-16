@@ -1,0 +1,1020 @@
+{
+  "meta": {
+    "schemaVersion": "2.0.0",
+    "game": "League of Legends",
+    "targetPatchRange": "Season 2026 (Patches 26.1 - 26.21, with Season 2024/2025 legacy notes)",
+    "lastVerifiedDate": "2026-11-15",
+    "timeVariable": {
+      "symbol": "x",
+      "field": "gameData.gameTime",
+      "unit": "seconds"
+    },
+    "sources": [
+      "https://wiki.leagueoflegends.com (Gold, Minion, Monster, Turret, Ward, Kill, Champion gold bounties, World Atlas, Runic Compass, Bounty of Worlds, Howling Abyss, First Strike, Cash Back, Triple Tonic, Magical Footwear, Treasure Hunter, Triumph, Adoration, Loaded Dice, Parrrley, Death from Below, Absolution)",
+      "https://www.leagueoflegends.com Patch 26.1 Notes (Minions, Ambient Gold, Turret Plates, Outer/Inner/Inhibitor/Nexus Turrets, First Blood, First Turret, Atakhan & Feats of Strength removal, Baron & Elder Gold, Rift Scuttler, Role Quests, Support Item GP10, Faelights)",
+      "https://www.leagueoflegends.com Patch 26.3 Notes (Champion Bounty devaluation/revaluation rates, Cash Back 8%->7.5%, Triple Tonic Elixir of Force, Turret Bulwark)",
+      "https://www.leagueoflegends.com Patch 26.9 Notes (Bot Role Quest takedown bonus 50g->40g)",
+      "https://www.leagueoflegends.com Patch 26.19 Notes (World Atlas & Runic Compass stat shifts)",
+      "https://www.leagueoflegends.com Patch 25.09 Notes (Base kill gold level scaling 300-420g, positive bounty accrual +17% kills/assists & +14% farm, Voidgrubs 8:00 single spawn, Objective Bounties 10% gold diff cap 1000g)",
+      "https://www.leagueoflegends.com Patch 25.22 Notes (Cash Back 6%->8%, Triple Tonic Elixir of Avarice 40g->60g)",
+      "https://www.leagueoflegends.com Patch 25.S1.1 & 25.S1.2 Notes (Legacy 2025 Feats of Strength & Atakhan False Life 100g->200g)",
+      "https://www.leagueoflegends.com Patch 14.6, 14.10, 14.12, 14.21 Notes (World Atlas/Runic Compass thresholds & charges, Cash Back, Triple Tonic, First Strike, Gold-based Champion Bounties)",
+      "https://www.leagueoflegends.com Patch 12.22, 12.23, 13.3, 13.5, 13.20 Notes (Jungle camp base gold, Krug split rework, Bonus Treat 20g, Rift Scuttler level 1-18 scaling)"
+    ]
+  },
+  "apiAudit": {
+    "allGameDataProvided": {
+      "gameData": [
+        "gameTime (seconds, x)",
+        "gameMode ('CLASSIC', 'ARAM', etc.)",
+        "mapName",
+        "mapNumber",
+        "mapTerrain"
+      ],
+      "activePlayer": [
+        "summonerName",
+        "level",
+        "currentGold (ONLY in non-spectator live player client; empty {} in Spectator Mode)",
+        "fullRunes (includes generalRunes, keystone, primaryRuneTree, secondaryRuneTree, statRunes for activePlayer ONLY)",
+        "abilities",
+        "championStats"
+      ],
+      "allPlayers": [
+        "championName, rawChampionName",
+        "team ('ORDER' | 'CHAOS')",
+        "position ('TOP' | 'JUNGLE' | 'MIDDLE' | 'BOTTOM' | 'UTILITY')",
+        "level (1-18, or up to 20 with Top Role Quest)",
+        "isDead, respawnTimer",
+        "summonerName, riotId, riotIdGameName, riotIdTagLine",
+        "items[] (itemID, displayName, price, count, slot, consumable, canUse)",
+        "scores (kills, deaths, assists, creepScore [floored/stepped 10-by-10 in /allgamedata], wardScore)",
+        "runes (keystone, primaryRuneTree, secondaryRuneTree ONLY — no minor generalRunes)",
+        "summonerSpells"
+      ],
+      "events": [
+        "EventID, EventName, EventTime",
+        "GameStart, MinionsSpawning, Ace",
+        "FirstBlood (Recipient — NO gold field)",
+        "ChampionKill (KillerName, VictimName, Assisters[] — NO gold/bounty/victimLevel field)",
+        "TurretKilled (TurretKilled, KillerName, Assisters[] — NO gold or FirstTurret field)",
+        "InhibKilled (InhibKilled, KillerName, Assisters[] — NO gold field)",
+        "DragonKill (KillerName, DragonType, Stolen, Assisters[] — NO gold field)",
+        "BaronKill (KillerName, Stolen, Assisters[] — NO gold field)",
+        "HeraldKill (KillerName, Stolen, Assisters[] — NO gold field)",
+        "HordeKill (KillerName, Stolen, Assisters[] — Voidgrubs; NO gold field)",
+        "AtakhanKill (legacy 2025 event; removed in Patch 26.1)"
+      ]
+    },
+    "allGameDataMissing": [
+      "Per-player currentGold or totalGold (unavailable for allPlayers; activePlayer is empty {} in Spectator Mode)",
+      "Exact unit-by-unit CS & monster/minion/ward/pet kills (scores.creepScore updates in 10-CS steps unless LiveEvents TCP port 34243 is active)",
+      "Turret plate damage/destruction events (absent from /allgamedata; requires LiveEvents OnTurretPlateDestroyed)",
+      "Champion kill bounty/shutdown/devaluation gold and victim level at exact time of death",
+      "Minor runes (Cash Back, Magical Footwear, Triple Tonic, Treasure Hunter, Triumph) for non-activePlayer players",
+      "Role Quest stack progress and exact completion timestamp (only inferable indirectly via Bot 7th item slot / item slot 6, Support item ID progression 3865->3866->3867..3877, or Jungle Pet disappearance/evolution)",
+      "Support item Shared Riches charge consumption and non-bot early lane-swap penalty (-25% before level 3)",
+      "First Strike damage-to-gold procs and Cash Back refund events",
+      "Ward early-ping/hit 5g bonus and Oracle Lens / Control Ward / Umbral Glaive full-bounty reveal assists",
+      "Jungle Companion bonus treat consumption (+20g) and non-jungler -15g penalty",
+      "Objective Bounties activation state and extra payout distribution",
+      "ARAM nearby minion death aura (+6g per nearby minion killed by ally)",
+      "Champion-specific gold passives (Draven Adoration stacks, Twisted Fate Loaded Dice, Gangplank Parrrley Q kills, Pyke Your Cut shares, Senna Mist Wraiths)"
+    ],
+    "liveEventsTcpNotes": {
+      "port": 34243,
+      "configFlag": "[LiveEvents] Enable=1 in game.cfg",
+      "provides": [
+        "OnKill (unit-level victim names: minions, jungle camps, wards, summons, epic monsters; exact CS tracking without 10-step delay)",
+        "OnKillChampion / explicit GoldEarned when emitted by client",
+        "OnTurretPlateDestroyed / OnTurretPlateDestroyed_Spectator",
+        "OnGold / OnGainGold / OnGoldEarned / OnBounty when emitted",
+        "OnKillDragon_Spectator, OnKillRiftHerald_Spectator, OnKillWorm_Spectator, OnKillBaron_Spectator, OnKillAtakhan (legacy)"
+      ],
+      "limitations": [
+        "Even with LiveEvents active, explicit GoldEarned is not guaranteed on every event type, making parameterized fallback tables by gameTime x essential.",
+        "Passive rune/quest ticks, ARAM 6g aura, and champion-specific hidden stacks are not reliably emitted as standalone OnGainGold events in all client builds."
+      ]
+    },
+    "outdatedValuesFoundInWorkspace": [
+      {
+        "file": "live-transform.js",
+        "item": "passiveStart (CLASSIC)",
+        "workspaceValue": 110,
+        "current2026Value": 65,
+        "reason": "Patch 26.1 moved ambient gold start from 1:50 (110s) to 1:05 (65s)."
+      },
+      {
+        "file": "live-transform.js",
+        "item": "passiveRate (ARAM)",
+        "workspaceValue": 5.0,
+        "current2026Value": 5.5,
+        "reason": "Wiki lists 55 GP10 (5.5 g/s) starting at 60s; also misses 6g nearby minion death aura."
+      },
+      {
+        "file": "live-transform.js",
+        "item": "csGold fallback",
+        "workspaceValue": "cs * 21",
+        "current2026Value": "Time-varying curve (~18.74-20.8+ g/CS lane; Melee 20g, Caster 14g, Cannon 50+1/90s)",
+        "reason": "Patch 26.1 lowered Melee (21->20) and Cannon/Super (60+3/90s -> 50+1/90s) and sped up waves at 14:00 and 30:00."
+      },
+      {
+        "file": "live-transform.js",
+        "item": "ChampionKill base & bounty",
+        "workspaceValue": "Flat 300g base + old streak arrays SHUTDOWN_SPREE_BONUS & DEATH_STREAK_GOLD",
+        "current2026Value": "300-420g by victim level (Lv1-6: 300, +10/lvl Lv7-18), gold-earned bounties (14.21/25.09), devaluation 1/3.5g & revaluation 1/7g (26.3), assist pool 50% of base (150-210g)",
+        "reason": "Streak-based bounties were replaced in 14.21 and further tuned in 25.09, 26.1, and 26.3."
+      },
+      {
+        "file": "live-transform.js",
+        "item": "TurretKilled local & global gold",
+        "workspaceValue": "Local: 250 outer, 425/675 inner, 375 inhib, 0 nexus; Global: 50 all tiers",
+        "current2026Value": "Local gold moved to 5 permanent plates (600g total on Inner/Inhib; Outer 120g/plate decaying -10g/min from 11:00 capped at -40g; 0g lump-sum on destruction); Global: Outer 50, Inner 25, Inhib 25, Nexus 50",
+        "reason": "Patch 26.1 shifted all Tier 1-3 local turret gold into permanent 5-plate systems."
+      },
+      {
+        "file": "live-transform.js",
+        "item": "DragonKill (Elemental)",
+        "workspaceValue": 75,
+        "current2026Value": 25,
+        "reason": "Elemental Drakes grant 25g to killer (Elder is 100g killer + 150g global per player)."
+      },
+      {
+        "file": "live-transform.js",
+        "item": "HordeKill (Voidgrubs)",
+        "workspaceValue": "30g to killer only",
+        "current2026Value": "20g to killer + 10g per player (including killer => 30g killer, 10g each teammate)",
+        "reason": "Each Voidgrub grants 10g globally to all 5 teammates plus 20g killer bonus."
+      },
+      {
+        "file": "live-transform.js",
+        "item": "AtakhanKill",
+        "workspaceValue": 100,
+        "current2026Value": "Removed in Patch 26.1 (keep only as Season 2025 legacy)",
+        "reason": "Atakhan and Feats of Strength were removed in Patch 26.1."
+      },
+      {
+        "file": "live-transform.js",
+        "item": "Support item quest & GP10",
+        "workspaceValue": "quest capped at 800, passive GP10 0.3 / 0.5",
+        "current2026Value": "quest total 1200 (400 + 800), passive GP10 0.3 (T1) / 0.5 (T2) / 0.9 (T3 in 26.1)",
+        "reason": "Patch 26.1 buffed Tier 3 support item passive income from 5 to 9 GP10; total quest gold is 400 + 800 = 1200."
+      },
+      {
+        "file": "live-transform.js",
+        "item": "Bot Role Quest",
+        "workspaceValue": "Not implemented",
+        "current2026Value": "+300g completion, +2g/minion, +40g/takedown (26.9; was +50g in 26.1), 7th boot slot",
+        "reason": "Introduced in Patch 26.1 and tuned in 26.9."
+      },
+      {
+        "file": "live-events.js",
+        "item": "unitGoldForVictim Minions & Plates",
+        "workspaceValue": "Melee 21, Siege/Super 60+3/90s cap 90, Plate 125",
+        "current2026Value": "Melee 20, Siege/Super 50+1/90s, Outer Plate 120 decaying -10/min from 660s (min 80), Inner/Inhib Plate 120",
+        "reason": "Patch 26.1 changes."
+      },
+      {
+        "file": "live-events.js",
+        "item": "unitGoldForVictim Jungle & Wards & Summons",
+        "workspaceValue": "Krug 12, Razorbeak 30 / Mini 9, Crab 55-99 (t-210), Ward assist +15, Plants/Ghouls 5",
+        "current2026Value": "Ancient Krug 15, Razorbeak 35 / Mini 8, Crab 55-121 (or 126.5) by level without -1 level penalty, Ward reveal assist = full remaining bounty (minus 5g if pinged within 10s), Zyra plant 3, Yorick ghoul 2, Maiden/Tibbers/Daisy 50, Teemo/Shaco traps 10",
+        "reason": "Patches 12.23, 13.5, 13.20, 26.1 and LoL Wiki verified unit bounties."
+      }
+    ]
+  },
+  "startingAndPassiveGold": {
+    "CLASSIC": {
+      "startGold": 500,
+      "passiveGold": {
+        "startTime": 65,
+        "endTime": null,
+        "goldPer10Seconds": 20.4,
+        "goldPerSecond": 2.04,
+        "scaleByTime": true,
+        "formula": "Math.max(0, x - 65) * 2.04",
+        "recipient": "eachPlayer",
+        "patchUpdated": "26.1",
+        "legacyPre26_1": {
+          "startTime": 110,
+          "goldPer10Seconds": 20.4,
+          "goldPerSecond": 2.04
+        }
+      }
+    },
+    "ARAM": {
+      "startGold": 1400,
+      "passiveGold": {
+        "startTime": 60,
+        "endTime": null,
+        "goldPer10Seconds": 55,
+        "goldPerSecond": 5.5,
+        "scaleByTime": true,
+        "formula": "Math.max(0, x - 60) * 5.5",
+        "recipient": "eachPlayer",
+        "notes": "Wiki reports 55 GP10 starting at 1:00 (60s); some third-party patch summaries cite 60 GP10. Codebase previously used 50 GP10 (5.0 g/s)."
+      },
+      "nearbyMinionDeathAura": {
+        "goldPerMinion": 6,
+        "condition": "While alive, whenever a nearby enemy minion is killed by any ally other than you",
+        "recipient": "nearbyLivingAlliesExceptKiller",
+        "apiDetectable": false
+      }
+    }
+  },
+  "minions": {
+    "CLASSIC": {
+      "firstWaveSpawnTime": 30,
+      "waveSchedule": [
+        {
+          "phase": "early",
+          "startTime": 30,
+          "endTime": 840,
+          "waveIntervalSeconds": 30,
+          "meleePerWave": 3,
+          "casterPerWave": 3,
+          "cannonFrequency": "every 3rd wave starting at wave 3 (t = 90s)",
+          "notes": "Patch 26.1 moved first spawn from 65s to 30s and first cannon from wave 4 to wave 3."
+        },
+        {
+          "phase": "mid_transition",
+          "startTime": 840,
+          "endTime": 900,
+          "waveIntervalSeconds": 25,
+          "meleePerWaveNonCannon": 3,
+          "meleePerWaveCannon": 2,
+          "casterPerWave": 3,
+          "cannonFrequency": "every 3rd wave",
+          "notes": "Patch 26.1 accelerates spawn interval to 25s at 14:00 (840s) and removes 1 melee minion on cannon waves."
+        },
+        {
+          "phase": "mid_game",
+          "startTime": 900,
+          "endTime": 1500,
+          "waveIntervalSeconds": 25,
+          "meleePerWaveNonCannon": 3,
+          "meleePerWaveCannon": 2,
+          "casterPerWave": 3,
+          "cannonFrequency": "every 2nd wave",
+          "notes": "From 15:00 (900s) to 25:00 (1500s), cannons spawn every 2nd wave (replacing 1 melee)."
+        },
+        {
+          "phase": "late_game",
+          "startTime": 1500,
+          "endTime": 1800,
+          "waveIntervalSeconds": 25,
+          "meleePerWaveCannon": 2,
+          "casterPerWave": 3,
+          "cannonFrequency": "every wave",
+          "notes": "From 25:00 (1500s), every wave spawns a cannon minion (2 melee, 3 caster, 1 cannon)."
+        },
+        {
+          "phase": "ultra_late",
+          "startTime": 1800,
+          "endTime": null,
+          "waveIntervalSeconds": 20,
+          "meleePerWaveCannon": 2,
+          "casterPerWave": 2,
+          "cannonFrequency": "every wave",
+          "notes": "Patch 26.1 accelerates spawn interval to 20s at 30:00 (1800s) and removes 1 caster minion."
+        }
+      ],
+      "units": {
+        "MinionMelee": {
+          "patterns": ["MinionMelee"],
+          "baseGold": 20,
+          "scaleByTime": false,
+          "cs": 1,
+          "recipient": "killer",
+          "patchUpdated": "26.1",
+          "legacyPre26_1": 21
+        },
+        "MinionRanged": {
+          "patterns": ["MinionRanged", "MinionWizard"],
+          "baseGold": 14,
+          "scaleByTime": false,
+          "cs": 1,
+          "recipient": "killer"
+        },
+        "MinionSiege": {
+          "patterns": ["MinionSiege"],
+          "baseGold": 50,
+          "scaleByTime": true,
+          "startTime": 30,
+          "upgradeIntervalSeconds": 90,
+          "goldPerUpgrade": 1,
+          "maxGoldUnverifiedPost26_1": null,
+          "formula": "50 + Math.floor(Math.max(0, x - 30) / 90) * 1",
+          "cs": 1,
+          "recipient": "killer",
+          "patchUpdated": "26.1",
+          "notes": "Patch 26.1 reduced Cannon/Super scaling from '60 + 3 every 90s (capped at 10 upgrades = 90g)' to '50 + 1 every 90s'. Whether the 10-upgrade cap (60g) or 90g cap applies post-26.1 was not explicitly stated in patch notes.",
+          "legacyPre26_1": {
+            "baseGold": 60,
+            "startTime": 65,
+            "upgradeIntervalSeconds": 90,
+            "goldPerUpgrade": 3,
+            "maxUpgrades": 10,
+            "maxGold": 90
+          }
+        },
+        "MinionSuper": {
+          "patterns": ["MinionSuper"],
+          "baseGold": 50,
+          "scaleByTime": true,
+          "startTime": 30,
+          "upgradeIntervalSeconds": 90,
+          "goldPerUpgrade": 1,
+          "formula": "50 + Math.floor(Math.max(0, x - 30) / 90) * 1",
+          "cs": 1,
+          "recipient": "killer",
+          "spawnCondition": "Enemy inhibitor destroyed (1 per wave, or 2 per wave in all lanes if all 3 enemy inhibitors are destroyed)",
+          "patchUpdated": "26.1"
+        }
+      },
+      "botRoleQuestBonus": {
+        "bonusGoldPerMinionKill": 2,
+        "appliesTo": "BOTTOM position after Bot Role Quest completion (1350 quest points)",
+        "recipient": "killer"
+      },
+      "averageGoldPerCsByTime": {
+        "description": "Theoretical lane-wave average gold per CS at gameTime x (useful when only scores.creepScore is available without LiveEvents). Jungle CS averages 18.75 to 27.25 g/CS (75-109g per 4 CS).",
+        "segments": [
+          {
+            "startTime": 30,
+            "endTime": 840,
+            "csPerCycle": 19,
+            "wavesPerCycle": 3,
+            "nonCannonCycleGold": 306,
+            "cannonsPerCycle": 1,
+            "formulaGoldPerCs": "(306 + (50 + Math.floor(Math.max(0, x - 30) / 90))) / 19",
+            "rangeGoldPerCs": [18.74, 19.21]
+          },
+          {
+            "startTime": 840,
+            "endTime": 900,
+            "csPerCycle": 18,
+            "wavesPerCycle": 3,
+            "nonCannonCycleGold": 286,
+            "cannonsPerCycle": 1,
+            "formulaGoldPerCs": "(286 + (50 + Math.floor(Math.max(0, x - 30) / 90))) / 18",
+            "rangeGoldPerCs": [19.17, 19.22]
+          },
+          {
+            "startTime": 900,
+            "endTime": 1500,
+            "csPerCycle": 12,
+            "wavesPerCycle": 2,
+            "nonCannonCycleGold": 184,
+            "cannonsPerCycle": 1,
+            "formulaGoldPerCs": "(184 + (50 + Math.floor(Math.max(0, x - 30) / 90))) / 12",
+            "rangeGoldPerCs": [20.25, 20.83]
+          },
+          {
+            "startTime": 1500,
+            "endTime": 1800,
+            "csPerCycle": 6,
+            "wavesPerCycle": 1,
+            "nonCannonCycleGold": 82,
+            "cannonsPerCycle": 1,
+            "formulaGoldPerCs": "(82 + (50 + Math.floor(Math.max(0, x - 30) / 90))) / 6",
+            "rangeGoldPerCs": [24.67, 25.17]
+          },
+          {
+            "startTime": 1800,
+            "endTime": null,
+            "csPerCycle": 5,
+            "wavesPerCycle": 1,
+            "nonCannonCycleGold": 68,
+            "cannonsPerCycle": 1,
+            "formulaGoldPerCs": "(68 + (50 + Math.floor(Math.max(0, x - 30) / 90))) / 5",
+            "rangeGoldPerCs": [27.4, 30.0]
+          }
+        ]
+      }
+    },
+    "ARAM": {
+      "waveIntervalSeconds": "Scales dynamically from 25s down to 13s with gameTime",
+      "cannonFrequency": "Every 2 waves starting at wave 3",
+      "units": {
+        "MinionMelee": { "baseGold": 20, "cs": 1, "note": "Scales with gameTime on Howling Abyss (wiki notes ~21 historically, aligned with SR base)" },
+        "MinionRanged": { "baseGold": 14, "cs": 1 },
+        "MinionSiege": { "baseGold": 60, "cs": 1, "note": "Scales upward with gameTime on Howling Abyss" },
+        "MinionSuper": { "baseGold": 60, "cs": 1, "note": "Scales upward with gameTime on Howling Abyss" }
+      }
+    }
+  },
+  "monsters": {
+    "notes": "In Patch 26.1, Wolves/Blue/Red/Raptors spawn at 55s, Gromp/Krugs at 67s (1:07), and Rift Scuttler at 175s (2:55). Standard camp monsters grant fixed base gold (do not scale gold with time/level except Rift Scuttler).",
+    "units": {
+      "SRU_Gromp": {
+        "name": "Gromp",
+        "spawnTime": 67,
+        "baseGold": 80,
+        "scaleByTime": false,
+        "cs": 4,
+        "recipient": "killer",
+        "patchUpdated": "13.5"
+      },
+      "SRU_Blue": {
+        "name": "Blue Sentinel",
+        "spawnTime": 55,
+        "baseGold": 90,
+        "scaleByTime": false,
+        "cs": 4,
+        "recipient": "killer",
+        "patchUpdated": "13.5"
+      },
+      "SRU_Red": {
+        "name": "Red Brambleback",
+        "spawnTime": 55,
+        "baseGold": 90,
+        "scaleByTime": false,
+        "cs": 4,
+        "recipient": "killer",
+        "patchUpdated": "13.5"
+      },
+      "SRU_Murkwolf": {
+        "name": "Greater Murk Wolf",
+        "spawnTime": 55,
+        "baseGold": 55,
+        "scaleByTime": false,
+        "cs": 2,
+        "recipient": "killer",
+        "campTotalGold": 85,
+        "campTotalCs": 4,
+        "patchUpdated": "13.5"
+      },
+      "SRU_Murkwolf_Mini": {
+        "name": "Murk Wolf",
+        "countPerCamp": 2,
+        "baseGold": 15,
+        "scaleByTime": false,
+        "cs": 1,
+        "recipient": "killer",
+        "patchUpdated": "13.5"
+      },
+      "SRU_Razorbeak": {
+        "name": "Crimson Raptor",
+        "spawnTime": 55,
+        "baseGold": 35,
+        "scaleByTime": false,
+        "cs": 2,
+        "recipient": "killer",
+        "campTotalGold": 75,
+        "campTotalCs": 4,
+        "patchUpdated": "13.5"
+      },
+      "SRU_Razorbeak_Mini": {
+        "name": "Raptor",
+        "countPerCamp": 5,
+        "baseGold": 8,
+        "scaleByTime": false,
+        "cs": 0.4,
+        "recipient": "killer",
+        "patchUpdated": "13.5"
+      },
+      "SRU_Krug": {
+        "name": "Ancient Krug",
+        "spawnTime": 67,
+        "baseGold": 15,
+        "scaleByTime": false,
+        "cs": 2,
+        "recipient": "killer",
+        "campTotalGold": 109,
+        "campTotalCs": 4,
+        "splitsInto": "4x Mini Krug (SRU_KrugMiniMini)",
+        "patchUpdated": "12.23"
+      },
+      "SRU_KrugMini": {
+        "name": "Krug (Medium)",
+        "countPerCamp": 1,
+        "baseGold": 10,
+        "scaleByTime": false,
+        "cs": 0.5,
+        "recipient": "killer",
+        "splitsInto": "2x Mini Krug (SRU_KrugMiniMini)",
+        "patchUpdated": "13.5"
+      },
+      "SRU_KrugMiniMini": {
+        "name": "Mini Krug",
+        "countPerCamp": 6,
+        "baseGold": 14,
+        "scaleByTime": false,
+        "cs": 0.25,
+        "recipient": "killer",
+        "patchUpdated": "13.5"
+      },
+      "Sru_Crab": {
+        "name": "Rift Scuttler",
+        "spawnTime": 175,
+        "baseGold": 55,
+        "minGold": 55,
+        "maxGold": 121,
+        "maxGoldPatch13_20": 126.5,
+        "scaleByTime": true,
+        "formulaByLevel": "55 + (121 - 55) * ((Math.max(1, Math.min(18, level)) - 1) / 17)",
+        "scaleRule": "Linear scaling across monster levels 1 to 18 from 55g to 121g (monster spawn level = Math.ceil(avgChampionLevel)). Patch 26.1 removed the -1 spawn level penalty and set first spawn to 2:55 (175s).",
+        "levelSourceInApi": "Math.ceil(average(allPlayers[].level)) at spawn time",
+        "cs": 4,
+        "recipient": "killer",
+        "patchUpdated": "26.1"
+      },
+      "SRU_Horde_Mini": {
+        "name": "Voidmite",
+        "baseGold": 1,
+        "scaleByTime": false,
+        "cs": 0,
+        "recipient": "killer"
+      },
+      "SRU_RiftHerald_Mercenary": {
+        "name": "Rift Herald (Summoned)",
+        "baseGold": 25,
+        "scaleByTime": false,
+        "cs": 0,
+        "recipient": "killer"
+      }
+    },
+    "jungleCompanionAndPenalties": {
+      "bonusTreatGold": 20,
+      "bonusTreatIntervalBeforeFinalEvoSeconds": 60,
+      "bonusTreatIntervalAfterFinalEvoSeconds": 90,
+      "stacksToCompleteQuest": 35,
+      "nonJunglerLargeMonsterPenalty": -15,
+      "patchUpdated": "26.1 (stacks 40->35), 13.3 (bonus treat 20g)",
+      "apiDetectable": "Companion item visible in items[] until final evolution consumes it; bonus treat stacks & proc timestamps are NOT exposed in /allgamedata."
+    }
+  },
+  "wardsAndSummons": {
+    "wards": {
+      "YellowTrinket": {
+        "name": "Totem Ward (Warding Totem)",
+        "baseGold": 10,
+        "cs": 0,
+        "recipient": "killer"
+      },
+      "SightWard": {
+        "name": "Stealth Ward (Support Item)",
+        "baseGold": 30,
+        "cs": 0,
+        "recipient": "killer"
+      },
+      "JammerDevice": {
+        "name": "Control Ward",
+        "baseGold": 30,
+        "cs": 0,
+        "recipient": "killer"
+      },
+      "BlueTrinket": {
+        "name": "Farsight Ward (Farsight Alteration)",
+        "baseGold": 15,
+        "cs": 0,
+        "recipient": "killer"
+      },
+      "pingOrHitWithin10s": {
+        "bonusGold": 5,
+        "windowSecondsAfterPlacementOrReveal": 10,
+        "deductedFromKillBounty": true,
+        "notes": "Grants 5g immediately to the player who pings/attacks a freshly placed ward and reduces final kill bounty by 5g (e.g., 30->25g, 10->5g)."
+      },
+      "revealAssist": {
+        "triggers": ["Oracle Lens", "Control Ward", "Scryer's Bloom", "Umbral Glaive"],
+        "rule": "Both the killer and the ally providing reveal/disable vision receive 100% of the ward's remaining kill bounty (replaces legacy +15g assist).",
+        "recipient": ["killer", "revealer"]
+      },
+      "faelights": {
+        "patchIntroduced": "26.1",
+        "bonusGold": 0,
+        "notes": "Wards placed on Faelight rings become Superwards (+25% vision radius + 45s bonus vision region), granting no additional kill bounty beyond the underlying ward type."
+      }
+    },
+    "trapsAndSummons": {
+      "Teemo_NoxiousTrap": { "baseGold": 10, "recipient": "killer" },
+      "Shaco_JackInTheBox": { "baseGold": 10, "recipient": "killer" },
+      "Yorick_MistWalker": { "baseGold": 2, "recipient": "killer" },
+      "Yorick_MaidenOfTheMist": { "baseGold": 50, "recipient": "killer" },
+      "Zyra_Plants": { "patterns": ["ZyraThornSpitter", "ZyraGraspingPlant"], "baseGold": 3, "recipient": "killer" },
+      "Malzahar_Voidling": { "patterns": ["MalzaharVoidling"], "baseGold": 5, "recipient": "killer" },
+      "Annie_Tibbers": { "baseGold": 50, "recipient": "killer" },
+      "Ivern_Daisy": { "baseGold": 50, "recipient": "killer" },
+      "BelVeth_VoidRemora": { "baseGold": 3, "recipient": "killer", "notes": "Treated as minion-class summon (~3g)" },
+      "Heimerdinger_Turret": { "patterns": ["HeimerTBlue", "HeimerTYellow"], "baseGold": 0, "recipient": "killer", "notes": "Direct gold bounty phased out (historically 12-15g)" },
+      "Illaoi_Tentacle": { "baseGold": 0, "recipient": "killer", "notes": "Grants 0g currently (historically 5g on release)" },
+      "Gangplank_PowderKeg": { "baseGold": 0, "recipient": "killer", "notes": "Grants 0g to enemy on defusal (denies GP Parrrley Q plunder)" }
+    }
+  },
+  "structures": {
+    "patchUpdated": "26.1",
+    "notes": "Patch 26.1 made turret plates permanent on Outer, Inner, and Inhibitor turrets (no 14:00 drop-off). Plate thresholds changed to 10% / 25% / 45% / 70% / 100% missing HP. Local gold on destruction was shifted completely into plates.",
+    "turretPlates": {
+      "outer": {
+        "appliesTo": "Outer Turrets (_03_ / Tier 1)",
+        "platesPerTurret": 5,
+        "missingHpThresholdsPercent": [10, 25, 45, 70, 100],
+        "startTime": 0,
+        "endTime": null,
+        "baseGoldPerPlate": 120,
+        "scaleByTime": true,
+        "decayStartTime": 660,
+        "decayIntervalSeconds": 60,
+        "decayGoldPerMinute": 10,
+        "maxDecayPerPlate": 40,
+        "minGoldPerPlate": 80,
+        "formulaPerPlate": "Math.max(80, 120 - Math.min(40, Math.floor(Math.max(0, x - 660) / 60) * 10))",
+        "noteOnMinute11Decay": "Verify exact boundary at 660s: 'starting at minute 11, reduces by 10g per minute capped at -40g' -> reaches 80g floor by minute 14-15 (840-900s).",
+        "maxTotalLocalGold": 600,
+        "minTotalLocalGold": 400,
+        "recipient": "localParticipantsSplit",
+        "localRange": { "passive": 1200, "withRecentDamageLast10s": 2500 },
+        "apiDetectable": "ONLY via LiveEvents OnTurretPlateDestroyed (absent from /allgamedata)"
+      },
+      "inner": {
+        "appliesTo": "Inner Turrets (_02_ / Tier 2)",
+        "platesPerTurret": 5,
+        "missingHpThresholdsPercent": [10, 25, 45, 70, 100],
+        "baseGoldPerPlate": 120,
+        "totalLocalGold": 600,
+        "scaleByTime": false,
+        "recipient": "localParticipantsSplit"
+      },
+      "inhibitor": {
+        "appliesTo": "Inhibitor Turrets (_01_ / Tier 3)",
+        "platesPerTurret": 5,
+        "missingHpThresholdsPercent": [10, 25, 45, 70, 100],
+        "baseGoldPerPlate": 120,
+        "totalLocalGold": 600,
+        "scaleByTime": false,
+        "recipient": "localParticipantsSplit"
+      }
+    },
+    "turretDestruction": {
+      "outer": {
+        "pattern": "_03_",
+        "localGoldOnDestruction": 0,
+        "globalGoldPerPlayer": 50,
+        "globalGoldTotalTeam": 250,
+        "notes": "All 600g (or 400-600g decayed) local gold is earned through the 5 plates (5th plate breaks at 100% missing HP / destruction)."
+      },
+      "inner": {
+        "pattern": "_02_",
+        "localGoldOnDestruction": 0,
+        "globalGoldPerPlayer": 25,
+        "globalGoldTotalTeam": 125,
+        "notes": "Unified mid & side local gold into 600g across 5 plates (replacing pre-26.1 425g mid / 675g side lump sums)."
+      },
+      "inhibitor": {
+        "pattern": "_01_",
+        "localGoldOnDestruction": 0,
+        "globalGoldPerPlayer": 25,
+        "globalGoldTotalTeam": 125,
+        "notes": "Unified local gold into 600g across 5 plates (replacing pre-26.1 375g lump sum)."
+      },
+      "nexus": {
+        "pattern": "_0[45]_",
+        "localGoldOnDestruction": 0,
+        "globalGoldPerPlayer": 50,
+        "globalGoldTotalTeam": 250,
+        "notes": "Nexus turrets have no plates and respawn at 40% HP in Patch 26.1."
+      },
+      "firstTurretBonus": {
+        "bonusLocalGold": 300,
+        "recipient": "localParticipantsSplit",
+        "patchUpdated": "26.1",
+        "notes": "Restored in Patch 26.1 after Feats of Strength removal. Not explicitly tagged in /allgamedata TurretKilled — detect as first TurretKilled event chronologically."
+      }
+    },
+    "inhibitor": {
+      "eventName": "InhibKilled",
+      "killerGold": 50,
+      "globalGoldPerPlayer": 0,
+      "recipient": "killer"
+    }
+  },
+  "epicObjectives": {
+    "elementalDragon": {
+      "eventName": "DragonKill",
+      "condition": "DragonType !== 'Elder'",
+      "spawnTime": 300,
+      "respawnSeconds": 300,
+      "killerGold": 25,
+      "globalGoldPerPlayer": 0,
+      "recipient": "killer"
+    },
+    "elderDragon": {
+      "eventName": "DragonKill",
+      "condition": "DragonType === 'Elder'",
+      "killerGold": 100,
+      "globalGoldPerPlayer": 150,
+      "totalTeamGold": 850,
+      "patchUpdated": "26.1",
+      "notes": "Patch 26.1 reduced Elder global gold from 250g to 150g per player (1350g -> 850g total)."
+    },
+    "voidgrubs": {
+      "eventName": "HordeKill",
+      "unitName": "SRU_Horde",
+      "spawnTime": 480,
+      "despawnTime": 885,
+      "unitsPerSpawn": 3,
+      "spawnsPerGame": 1,
+      "killerBonusGold": 20,
+      "globalGoldPerPlayer": 10,
+      "killerTotalGold": 30,
+      "teammateGoldEach": 10,
+      "totalTeamGoldPerGrub": 70,
+      "totalCampTeamGold": 210,
+      "csPerGrub": 2,
+      "patchUpdated": "25.09"
+    },
+    "riftHerald": {
+      "eventName": "HeraldKill",
+      "unitName": "SRU_RiftHerald",
+      "spawnTime": 900,
+      "despawnTime": 1185,
+      "killerGold": 100,
+      "globalGoldPerPlayer": 0,
+      "cs": 4,
+      "recipient": "killer",
+      "notes": "Wiki notes 100g to killer (historically some patches had 100g local shared pool)."
+    },
+    "baronNashor": {
+      "eventName": "BaronKill",
+      "unitName": "SRU_Baron",
+      "spawnTime": 1200,
+      "respawnSeconds": 360,
+      "killerGold": 100,
+      "globalGoldPerPlayer": 150,
+      "totalTeamGold": 850,
+      "cs": 4,
+      "patchUpdated": "26.1",
+      "notes": "Patch 26.1 restored Baron spawn from 25:00 to 20:00 (after Atakhan removal) and reduced global gold from 300g to 150g per player."
+    },
+    "atakhanLegacy2025": {
+      "eventName": "AtakhanKill",
+      "unitName": "SRU_Atakhan",
+      "status": "REMOVED in Patch 26.1",
+      "legacySeason2025": {
+        "spawnTime": 1200,
+        "killerGold": 100,
+        "falseLifeStasisKillGold": {
+          "patch25_S1_1": 100,
+          "patch25_S1_2": 200
+        }
+      }
+    },
+    "objectiveBounties": {
+      "status": "Active",
+      "patchUpdated": "25.09",
+      "formula": "Base objective bounty + up to 10% of team gold deficit, hard-capped at 1000g total per objective",
+      "baronBaseBounty": 300,
+      "apiDetectable": false
+    }
+  },
+  "championsAndBounties": {
+    "firstBlood": {
+      "eventName": "FirstBlood",
+      "bonusGold": 100,
+      "recipient": "Recipient",
+      "patchUpdated": "26.1",
+      "notes": "Restored in Patch 26.1 after Feats of Strength removal."
+    },
+    "baseKillGoldByLevel": {
+      "patchUpdated": "25.09",
+      "levels1To6": 300,
+      "levels7To18Formula": "300 + Math.max(0, Math.min(18, victimLevel) - 6) * 10",
+      "maxBaseGold": 420,
+      "apiLimitation": "ChampionKill event in /allgamedata does not record victimLevel at the exact moment of death (only current allPlayers[].level)."
+    },
+    "assistPool": {
+      "ratioOfEffectiveBaseKillGold": 0.5,
+      "basePoolRange": [150, 210],
+      "formula": "0.5 * effectiveKillBaseGold / assisters.length",
+      "excludesPositiveShutdown": true,
+      "scalesWithDevaluation": true,
+      "recipient": "Assisters[] split equally"
+    },
+    "positiveBounty": {
+      "patchUpdated": "14.21 & 25.09",
+      "mechanic": "Gold-earned based (replaces kill streaks)",
+      "patch14_21BaseRates": {
+        "fromKillsAndAssists": "1 bounty gold per 4 gold earned (0.25)",
+        "fromMinionsAndMonsters": "1 bounty gold per 20 gold earned (0.05)",
+        "initialBuffer": 100
+      },
+      "patch25_09Multipliers": {
+        "killsAndAssistsIncrease": "+17%",
+        "farmingIncrease": "+14%"
+      },
+      "numericParameters": {
+        "killAssistBountyRate": 0.2925,
+        "farmBountyRate": 0.057,
+        "initialBuffer": 100
+      },
+      "displayMinimumGold": 150,
+      "displayStepGold": 50,
+      "suppression": "Suppressed proportionally when victim's team is significantly behind.",
+      "recipient": "killer"
+    },
+    "negativeBountyDevaluation": {
+      "patchUpdated": "26.1 & 26.3",
+      "mechanic": "Devalues base kill gold based on gold given out on death; restores based on gold earned",
+      "patch26_3Rates": {
+        "devaluePerGoldGivenOnDeath": "1 / 3.5 (~0.2857; changed from 1 / 2.5 in Patch 26.1)",
+        "reincrementPerGoldEarned": "1 / 7 (~0.1429; changed from 1 / 5 in Patch 26.1)"
+      },
+      "numericParameters": {
+        "devaluePerGoldGivenOnDeath": 0.2857142857,
+        "reincrementPerGoldEarned": 0.1428571429
+      },
+      "minimumKillGoldFloor": 100
+    },
+    "botRoleQuestTakedownBonus": {
+      "bonusGoldPerKillOrAssist": 40,
+      "patchUpdated": "26.9",
+      "patch26_1InitialValue": 50,
+      "appliesTo": "BOTTOM position after Bot Role Quest completion"
+    }
+  },
+  "roleQuests": {
+    "patchIntroduced": "26.1",
+    "roles": {
+      "TOP": {
+        "questPointsRequired": 1200,
+        "directGoldReward": 0,
+        "rewards": ["Free Teleport (or Unleashed shield upgrade)", "Bonus XP & level cap raised to 20"]
+      },
+      "JUNGLE": {
+        "stacksRequired": 35,
+        "directGoldReward": 0,
+        "rewards": ["Primal Smite (600 / 1000 / 1400)", "Evolved Companion Pet"],
+        "notes": "Stacks required lowered from 40 to 35 in Patch 26.1."
+      },
+      "MIDDLE": {
+        "questPointsRequired": 1300,
+        "directGoldReward": 0,
+        "rewards": ["Free Tier 3 Boots upgrade", "Empowered Recall"]
+      },
+      "BOTTOM": {
+        "questPointsRequired": 1350,
+        "lumpSumGold": 300,
+        "bonusGoldPerMinion": 2,
+        "bonusGoldPerTakedown": 40,
+        "bonusGoldPerTakedownPatch26_1": 50,
+        "extraItemSlot": "7th slot dedicated to boots (slot 6)",
+        "apiInference": "Detectable only once boots occupy 7th slot / 7 items present in allPlayers[].items"
+      },
+      "UTILITY": {
+        "questSource": "Support item quest (400 + 800 = 1200 gold)",
+        "controlWardDiscountedCost": 40,
+        "controlWardNormalCost": 75,
+        "controlWardDedicatedSlotMax": 2,
+        "outsideBotLanePenaltyBeforeLevel3": "-25% gold and XP"
+      }
+    }
+  },
+  "supportItems": {
+    "itemIDs": {
+      "tier1": [3865],
+      "tier2": [3866],
+      "tier3": [3867, 3869, 3870, 3871, 3876, 3877]
+    },
+    "sharedRichesRules": {
+      "chargeCooldownSeconds": 20,
+      "maxCharges": 3,
+      "allyProximityRange": 1050,
+      "earlyOutsideBotLanePenaltyBeforeLevel3": -0.25
+    },
+    "tiers": {
+      "WorldAtlas": {
+        "itemID": 3865,
+        "price": 400,
+        "passiveGp10": 3,
+        "passiveGoldPerSecond": 0.3,
+        "questThresholdGold": 400,
+        "chargeGold": {
+          "minionKill": 15,
+          "championOrStructureMelee": 22,
+          "championOrStructureRanged": 20
+        }
+      },
+      "RunicCompass": {
+        "itemID": 3866,
+        "passiveGp10": 5,
+        "passiveGoldPerSecond": 0.5,
+        "questThresholdGold": 800,
+        "cumulativeQuestThreshold": 1200,
+        "chargeGold": {
+          "minionKill": 20,
+          "championOrStructureMelee": 24,
+          "championOrStructureRanged": 24
+        }
+      },
+      "BountyOfWorldsAndTier3": {
+        "itemIDs": [3867, 3869, 3870, 3871, 3876, 3877],
+        "names": [
+          "Bounty of Worlds",
+          "Celestial Opposition",
+          "Dream Maker",
+          "Zaz'Zak's Realmspike",
+          "Solstice Sleigh",
+          "Bloodsong"
+        ],
+        "passiveGp10": 9,
+        "passiveGoldPerSecond": 0.9,
+        "patchUpdated": "26.1 (buffed from 5 to 9 GP10)",
+        "questCompleted": true,
+        "cumulativeQuestGoldEarned": 1200,
+        "controlWardDiscountedCost": 40
+      }
+    }
+  },
+  "runesAndPassives": {
+    "runes": {
+      "FirstStrike": {
+        "tree": "Inspiration",
+        "slot": "Keystone",
+        "apiDetectableAllPlayers": true,
+        "baseGoldOnTrigger": 10,
+        "bonusTrueDamagePercent": 7,
+        "durationSeconds": 3,
+        "goldConversionOfBonusDamage": {
+          "melee": 0.5,
+          "ranged": 0.35
+        },
+        "patchUpdated": "14.12",
+        "telemetryGap": "Proc count and damage dealt are not exposed in /allgamedata."
+      },
+      "CashBack": {
+        "tree": "Inspiration",
+        "slot": 1,
+        "apiDetectableAllPlayers": false,
+        "apiDetectableActivePlayer": true,
+        "refundPercentOfLegendaryCost": 7.5,
+        "patchUpdated": "26.3 (6% in 14.10 -> 8% in 25.22 -> 7.5% in 26.3)",
+        "telemetryGap": "Hidden for non-activePlayer; when known, refund = 0.075 * legendaryItemPrice."
+      },
+      "MagicalFootwear": {
+        "tree": "Inspiration",
+        "slot": 1,
+        "apiDetectableAllPlayers": false,
+        "apiDetectableActivePlayer": true,
+        "freeBootsGoldValue": 300,
+        "grantTimeSeconds": 720,
+        "takedownTimeReductionSeconds": 45,
+        "telemetryGap": "Hidden for non-activePlayer; item inventory price already reflects boots if priced."
+      },
+      "TripleTonic": {
+        "tree": "Inspiration",
+        "slot": 2,
+        "apiDetectableAllPlayers": false,
+        "apiDetectableActivePlayer": true,
+        "elixirOfAvariceLevel": 3,
+        "elixirOfAvariceGold": 60,
+        "patchUpdated": "25.22 (40g -> 60g; 26.3 only nerfed Elixir of Force adaptive force 30->25)",
+        "telemetryGap": "Hidden for non-activePlayer."
+      },
+      "TreasureHunter": {
+        "tree": "Domination",
+        "slot": 3,
+        "apiDetectableAllPlayers": false,
+        "apiDetectableActivePlayer": true,
+        "maxBonusGold": 450,
+        "condition": "Unique champion takedowns (5 stacks)",
+        "telemetryGap": "Hidden for non-activePlayer."
+      },
+      "Triumph": {
+        "tree": "Precision",
+        "slot": 1,
+        "apiDetectableAllPlayers": false,
+        "apiDetectableActivePlayer": true,
+        "goldPerTakedown": 20,
+        "telemetryGap": "Hidden for non-activePlayer."
+      }
+    },
+    "championGoldPassives": {
+      "Draven": {
+        "ability": "Adoration (Passive)",
+        "formula": "25 + 2 * stacksConsumed on champion kill",
+        "apiDetectable": false
+      },
+      "TwistedFate": {
+        "ability": "Loaded Dice (Passive)",
+        "bonusGoldRangePerUnitKill": [1, 6],
+        "apiDetectable": false
+      },
+      "Gangplank": {
+        "ability": "Parrrley (Q)",
+        "bonusGoldPerRank": [4, 5, 6, 7, 8],
+        "apiDetectable": false
+      },
+      "Pyke": {
+        "ability": "Death from Below (R) - Your Cut",
+        "formula": "Grants assisting ally full kill gold equivalent (300g+)",
+        "apiDetectable": false
+      },
+      "Senna": {
+        "ability": "Absolution (Passive)",
+        "goldPerMistWraith": 8,
+        "apiDetectable": false
+      }
+    }
+  }
+}

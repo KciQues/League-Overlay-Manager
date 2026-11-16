@@ -11,7 +11,8 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import https from 'https';
 import { transformAllGameData } from './live-transform.js';
-import { SpectatorOcrReader } from './spectator-ocr.js';
+import { SpectatorLiveEventsReader } from './live-events.js';
+import { SpectatorOcrReader, applyOcrToGameState } from './spectator-ocr.js';
 
 // Latest Data Dragon version (needed for icon URLs); falls back if offline
 let ddVersion = '15.1.1';
@@ -167,7 +168,10 @@ function generateMockData() {
 }
 
 function startSimulation() {
+  liveEvents.stop();
   spectatorOcr.stop();
+  latestRawLiveData = null;
+  lastLiveGameTime = 0;
   console.log('[Simulation] Started mock game simulation');
   if (simulationInterval) clearInterval(simulationInterval);
 
@@ -232,25 +236,33 @@ function stopSimulation() {
 
 // ─────────────────────── 4. Live Client Data Poller ───────────────────────
 const insecureAgent = new https.Agent({ rejectUnauthorized: false });
-const spectatorOcr = new SpectatorOcrReader(undefined, (ocrGold) => {
-  if (isSimulating || !latestGameState) return;
-  if (
-    latestGameState.blueTeam.totalGold === ocrGold.blueGold &&
-    latestGameState.redTeam.totalGold === ocrGold.redGold &&
-    latestGameState.goldSource === 'ocr'
-  ) {
-    return;
-  }
-  latestGameState = {
-    ...latestGameState,
-    blueTeam: { ...latestGameState.blueTeam, totalGold: ocrGold.blueGold },
-    redTeam: { ...latestGameState.redTeam, totalGold: ocrGold.redGold },
-    goldSource: 'ocr',
-  };
-  broadcast('game_state_update', latestGameState);
-});
+let latestRawLiveData = null;
+let lastLiveGameTime = 0;
 let lastLiveAt = 0;
 let isPollingLive = false;
+
+function publishLiveGameState(rawPayload) {
+  const state = transformAllGameData(rawPayload, ddVersion, liveEvents);
+  if (!state) return false;
+  state.goldSource = liveEvents.isActive() ? 'live_events' : 'estimated';
+  const ocrReading = spectatorOcr.getFreshReading();
+  if (ocrReading) {
+    applyOcrToGameState(state, ocrReading);
+  }
+  latestGameState = state;
+  broadcast('game_state_update', state);
+  return true;
+}
+
+const liveEvents = new SpectatorLiveEventsReader(undefined, () => {
+  if (isSimulating || !latestRawLiveData) return;
+  publishLiveGameState(latestRawLiveData);
+});
+
+const spectatorOcr = new SpectatorOcrReader(undefined, () => {
+  if (isSimulating || !latestRawLiveData) return;
+  publishLiveGameState(latestRawLiveData);
+});
 
 setInterval(() => {
   if (isSimulating || isPollingLive) return;
@@ -263,30 +275,23 @@ setInterval(() => {
       isPollingLive = false;
       try {
         const json = JSON.parse(raw);
-        const state = transformAllGameData(json, ddVersion);
-        if (!state) return;
+        if (!json || !Array.isArray(json.allPlayers)) return;
+
+        const gameTime = json.gameData?.gameTime ?? 0;
+        if (lastLiveGameTime > 0 && gameTime < lastLiveGameTime - 5) {
+          liveEvents.resetMatchState();
+          spectatorOcr.resetMatchState();
+        }
+        lastLiveGameTime = gameTime;
+        latestRawLiveData = json;
 
         lastLiveAt = Date.now();
+        liveEvents.start();
         spectatorOcr.start();
 
-        const ocrGold = spectatorOcr.getLastGold();
-        if (ocrGold) {
-          state.blueTeam.totalGold = ocrGold.blueGold;
-          state.redTeam.totalGold = ocrGold.redGold;
-          state.goldSource = 'ocr';
-        } else if (latestGameState && latestGameState.goldSource === 'ocr') {
-          state.blueTeam.totalGold = latestGameState.blueTeam.totalGold;
-          state.redTeam.totalGold = latestGameState.redTeam.totalGold;
-          state.goldSource = 'ocr';
-        } else {
-          state.blueTeam.totalGold = 0;
-          state.redTeam.totalGold = 0;
-          state.goldSource = 'waiting';
+        if (publishLiveGameState(json)) {
+          broadcast('connection_status', { liveClientConnected: true });
         }
-
-        latestGameState = state;
-        broadcast('game_state_update', state);
-        broadcast('connection_status', { liveClientConnected: true });
       } catch (e) {
         console.error('[LiveClient] Failed to process payload:', e.message);
       }
@@ -298,7 +303,10 @@ setInterval(() => {
   req.on('error', () => {
     isPollingLive = false;
     if (lastLiveAt && Date.now() - lastLiveAt > 10000) {
+      liveEvents.stop();
       spectatorOcr.stop();
+      latestRawLiveData = null;
+      lastLiveGameTime = 0;
       lastLiveAt = 0;
       broadcast('connection_status', { liveClientConnected: false });
     }
@@ -306,11 +314,12 @@ setInterval(() => {
 }, 250);
 
 const cleanup = () => {
+  liveEvents.stop();
   spectatorOcr.stop();
   process.exit(0);
 };
 process.on('SIGINT', cleanup);
 process.on('SIGTERM', cleanup);
-process.on('exit', () => spectatorOcr.stop());
+process.on('exit', () => liveEvents.stop());
 
 console.log('League Overlay Manager Server initialized and waiting.');
