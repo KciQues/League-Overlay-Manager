@@ -11,7 +11,92 @@ import type {
   MatchConfig,
   VisibilityConfig,
   TournamentConfig,
+  HudLayoutConfig,
+  HudPanelTransform,
+  HudElementKey,
+  HudElementStyle,
 } from '../types';
+
+export const DEFAULT_HUD_LAYOUT: HudLayoutConfig = {
+  scoreboardHeader: { scale: 1, offsetX: 0, offsetY: 0 },
+  championsPanel: { scale: 1, offsetX: 0, offsetY: 0 },
+  elements: {
+    teamAbbr: { fontSize: 28, offsetX: 0, offsetY: 0 },
+    teamSub: { fontSize: 11, offsetX: 0, offsetY: 0 },
+    kills: { fontSize: 36, offsetX: 0, offsetY: 0 },
+    teamGold: { fontSize: 25, offsetX: 0, offsetY: 0 },
+    teamGoldDiff: { fontSize: 11, offsetX: 0, offsetY: 0 },
+    towers: { fontSize: 24, offsetX: 0, offsetY: 0 },
+    barons: { fontSize: 17, offsetX: 0, offsetY: 0 },
+    dragons: { fontSize: 16, offsetX: 0, offsetY: 0 },
+    timer: { fontSize: 21, offsetX: 0, offsetY: 0 },
+    playerName: { fontSize: 14, offsetX: 0, offsetY: 0 },
+    level: { fontSize: 11, offsetX: 0, offsetY: 0 },
+    cs: { fontSize: 16, offsetX: 0, offsetY: 0 },
+    kda: { fontSize: 14, offsetX: 0, offsetY: 0 },
+    laneDiff: { fontSize: 16, offsetX: 0, offsetY: 0 },
+  },
+};
+
+export const DEFAULT_OVERLAY_THEME: OverlayTheme = {
+  primaryColor: '#0e121e',
+  secondaryColor: '#090c14',
+  accentColor: '#e94560',
+  backgroundColor: '#070910',
+  textColor: '#ffffff',
+  mutedTextColor: '#cbd5e1',
+  goldColor: '#e8a838',
+  borderColor: '#ffffff',
+  fontFamily: 'Inter',
+  fontFamilySecondary: 'Inter',
+  fontSize: {
+    playerName: 14,
+    teamName: 18,
+    score: 32,
+    stats: 12,
+    timer: 24,
+    label: 11,
+  },
+  borderRadius: 4,
+  opacity: 1,
+  backgroundOpacity: 0.99,
+};
+
+function cloneHudLayout(layout?: Partial<HudLayoutConfig>): HudLayoutConfig {
+  const elements = {} as Record<HudElementKey, HudElementStyle>;
+  (Object.keys(DEFAULT_HUD_LAYOUT.elements) as HudElementKey[]).forEach((key) => {
+    elements[key] = {
+      ...DEFAULT_HUD_LAYOUT.elements[key],
+      ...(layout?.elements?.[key] ?? {}),
+    };
+  });
+  return {
+    scoreboardHeader: {
+      ...DEFAULT_HUD_LAYOUT.scoreboardHeader,
+      ...(layout?.scoreboardHeader ?? {}),
+    },
+    championsPanel: {
+      ...DEFAULT_HUD_LAYOUT.championsPanel,
+      ...(layout?.championsPanel ?? {}),
+    },
+    elements,
+  };
+}
+
+export function normalizeOverlayConfig(overlay: OverlayConfig): OverlayConfig {
+  return {
+    ...overlay,
+    theme: {
+      ...DEFAULT_OVERLAY_THEME,
+      ...(overlay.theme ?? {}),
+      fontSize: {
+        ...DEFAULT_OVERLAY_THEME.fontSize,
+        ...(overlay.theme?.fontSize ?? {}),
+      },
+    },
+    hudLayout: cloneHudLayout(overlay.hudLayout),
+  };
+}
 
 // --------------------------------------------------
 // Default overlay factory
@@ -19,28 +104,13 @@ import type {
 
 function createDefaultOverlay(overrides: Partial<OverlayConfig> = {}): OverlayConfig {
   const now = new Date().toISOString();
-  return {
+  const base: OverlayConfig = {
     id: crypto.randomUUID(),
     name: 'Default Overlay',
     type: 'champselect',
     theme: {
-      primaryColor: '#1a1a2e',
-      secondaryColor: '#16213e',
-      accentColor: '#e94560',
-      backgroundColor: '#0f0f1a',
-      textColor: '#ffffff',
-      fontFamily: 'Inter',
-      fontFamilySecondary: 'Inter',
-      fontSize: {
-        playerName: 14,
-        teamName: 18,
-        score: 32,
-        stats: 12,
-        timer: 24,
-        label: 11,
-      },
-      borderRadius: 4,
-      opacity: 1,
+      ...DEFAULT_OVERLAY_THEME,
+      fontSize: { ...DEFAULT_OVERLAY_THEME.fontSize },
     },
     teams: {
       blue: {
@@ -83,11 +153,13 @@ function createDefaultOverlay(overrides: Partial<OverlayConfig> = {}): OverlayCo
       showCSInScoreboard: true,
       showKDAInScoreboard: true,
     },
+    hudLayout: cloneHudLayout(),
     resolution: { width: 1920, height: 1080 },
     createdAt: now,
     updatedAt: now,
     ...overrides,
   };
+  return normalizeOverlayConfig(base);
 }
 
 // --------------------------------------------------
@@ -106,6 +178,10 @@ export interface ConfigStoreState {
   updateTeamConfig: (team: 'blue' | 'red', config: Partial<TeamConfig>) => void;
   updateMatchConfig: (config: Partial<MatchConfig>) => void;
   updateTheme: (theme: Partial<OverlayTheme>) => void;
+  resetTheme: () => void;
+  updateHudPanel: (panel: 'scoreboardHeader' | 'championsPanel', patch: Partial<HudPanelTransform>) => void;
+  updateHudElement: (element: HudElementKey, patch: Partial<HudElementStyle>) => void;
+  resetHudLayout: () => void;
   updateVisibility: (visibility: Partial<VisibilityConfig>) => void;
   updateTournament: (config: Partial<TournamentConfig>) => void;
   exportConfig: (id: string) => string;
@@ -138,7 +214,8 @@ export const useConfigStore = create<ConfigStoreState>()(
 
         getActiveOverlay: () => {
           const { overlays, activeOverlayId } = get();
-          return overlays.find((o) => o.id === activeOverlayId) ?? null;
+          const found = overlays.find((o) => o.id === activeOverlayId);
+          return found ? normalizeOverlayConfig(found) : null;
         },
 
         createOverlay: (config) => {
@@ -154,7 +231,7 @@ export const useConfigStore = create<ConfigStoreState>()(
           set((state) => ({
             overlays: state.overlays.map((o) =>
               o.id === id
-                ? { ...o, ...updates, updatedAt: new Date().toISOString() }
+                ? normalizeOverlayConfig({ ...o, ...updates, updatedAt: new Date().toISOString() })
                 : o,
             ),
           })),
@@ -188,7 +265,66 @@ export const useConfigStore = create<ConfigStoreState>()(
         updateTheme: (theme) => {
           const active = get().getActiveOverlay();
           if (!active) return;
-          patchActive({ theme: { ...active.theme, ...theme } });
+          patchActive({
+            theme: {
+              ...active.theme,
+              ...theme,
+              fontSize: {
+                ...active.theme.fontSize,
+                ...(theme.fontSize ?? {}),
+              },
+            },
+          });
+        },
+
+        resetTheme: () => {
+          const active = get().getActiveOverlay();
+          if (!active) return;
+          patchActive({
+            theme: {
+              ...DEFAULT_OVERLAY_THEME,
+              fontSize: { ...DEFAULT_OVERLAY_THEME.fontSize },
+            },
+          });
+        },
+
+        updateHudPanel: (panel, patch) => {
+          const active = get().getActiveOverlay();
+          if (!active) return;
+          const currentLayout = cloneHudLayout(active.hudLayout);
+          patchActive({
+            hudLayout: {
+              ...currentLayout,
+              [panel]: {
+                ...currentLayout[panel],
+                ...patch,
+              },
+            },
+          });
+        },
+
+        updateHudElement: (element, patch) => {
+          const active = get().getActiveOverlay();
+          if (!active) return;
+          const currentLayout = cloneHudLayout(active.hudLayout);
+          patchActive({
+            hudLayout: {
+              ...currentLayout,
+              elements: {
+                ...currentLayout.elements,
+                [element]: {
+                  ...currentLayout.elements[element],
+                  ...patch,
+                },
+              },
+            },
+          });
+        },
+
+        resetHudLayout: () => {
+          const active = get().getActiveOverlay();
+          if (!active) return;
+          patchActive({ hudLayout: cloneHudLayout() });
         },
 
         updateVisibility: (visibility) => {
@@ -210,20 +346,20 @@ export const useConfigStore = create<ConfigStoreState>()(
         exportConfig: (id) => {
           const overlay = get().overlays.find((o) => o.id === id);
           if (!overlay) return '{}';
-          return JSON.stringify(overlay, null, 2);
+          return JSON.stringify(normalizeOverlayConfig(overlay), null, 2);
         },
 
         importConfig: (json) => {
           const parsed = JSON.parse(json) as OverlayConfig;
           const id = crypto.randomUUID();
           const now = new Date().toISOString();
-          const imported: OverlayConfig = {
+          const imported = normalizeOverlayConfig({
             ...parsed,
             id,
             name: `${parsed.name ?? 'Imported'} (Copy)`,
             createdAt: now,
             updatedAt: now,
-          };
+          });
           set((state) => ({ overlays: [...state.overlays, imported] }));
           return id;
         },
@@ -231,6 +367,17 @@ export const useConfigStore = create<ConfigStoreState>()(
     },
     {
       name: 'league-overlay-config',
+      merge: (persistedState, currentState) => {
+        const persisted = persistedState as Partial<ConfigStoreState> | undefined;
+        if (!persisted) return currentState;
+        return {
+          ...currentState,
+          ...persisted,
+          overlays: Array.isArray(persisted.overlays)
+            ? persisted.overlays.map(normalizeOverlayConfig)
+            : currentState.overlays,
+        };
+      },
     },
   ),
 );

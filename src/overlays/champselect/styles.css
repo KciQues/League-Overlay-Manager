@@ -7,6 +7,7 @@
 
 /* ---------- CSS Variables (defaults) ---------- */
 :root {
+  color-scheme: dark;
   --blue-color:        #0a84ff;
   --blue-color-dark:   #003d7a;
   --red-color:         #e94560;

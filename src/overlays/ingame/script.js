@@ -5,7 +5,51 @@
 
 'use strict';
 
-const POSITION_ORDER = { TOP: 0, JUNGLE: 1, MIDDLE: 2, BOTTOM: 3, UTILITY: 4 };
+const POSITION_ORDER = {
+  TOP: 0,
+  JUNGLE: 1,
+  MIDDLE: 2,
+  MID: 2,
+  BOTTOM: 3,
+  BOT: 3,
+  ADC: 3,
+  UTILITY: 4,
+  SUPPORT: 4,
+  SUP: 4,
+};
+
+const DRAGON_TYPE_MAP = {
+  fire: 'infernal',
+  infernal: 'infernal',
+  water: 'ocean',
+  ocean: 'ocean',
+  earth: 'mountain',
+  mountain: 'mountain',
+  air: 'cloud',
+  cloud: 'cloud',
+  chemtech: 'chemtech',
+  hextech: 'hextech',
+  elder: 'elder',
+};
+
+const DRAGON_SVG_PATHS = {
+  cloud:
+    '<path fill="currentColor" d="M4 17.4c4.5-.8 7.5-3.2 9.2-7.4 1.8-4.4 5-6.5 7.3-7-.8 2.8-1.5 5.4-3.7 8.4-2.2 3-5.6 5.4-12.8 6zm3.2 3c3.5-.6 6-2.4 7.7-5.6 1.5-2.8 3.6-4.4 5.4-5.1-.5 2.4-1.4 4.7-3.2 6.8-2.2 2.4-5.4 3.8-9.9 3.9z"/>',
+  infernal:
+    '<path fill="currentColor" d="M12.6 2c.3 3.4-1.4 5.3-3.2 7.2-1.8 1.9-2.8 3.7-2.3 6.3.4 2.1 2 3.8 4.2 4.5-.9-1.2-1.1-2.8-.2-4.2.8-1.2 2.2-2.1 2.7-3.8 1.1 1.3 1.7 2.8 1.3 4.5-.2 1-.8 2-1.7 2.8 2.9-.7 5-3.1 5.2-6.1.2-3.4-1.9-6.6-6.1-11.2z"/>',
+  mountain:
+    '<path fill="currentColor" d="M12 2.5L4.5 14 12 21.5 19.5 14 12 2.5zm0 4.2l3.8 6.8H8.2L12 6.7zm0 11.4l-3.4-3.3h6.8L12 18.1z"/>',
+  ocean:
+    '<path fill="currentColor" d="M12 2.5C9 7 6 10.5 6 14.3A6 6 0 0012 20.5a6 6 0 006-6.2c0-3.8-3-7.3-6-11.8zm-2.3 11.7c.7-1.6 1.7-3 2.3-4.3.7 1.3 1.6 2.7 2.3 4.3a2.6 2.6 0 01-2.3 3.8 2.6 2.6 0 01-2.3-3.8z"/>',
+  chemtech:
+    '<path fill="currentColor" d="M12 2L9.5 6.5 5 5l1.5 5.5L3 13l5 2.5L9.5 21h5L16 15.5l5-2.5-3.5-2.5L19 5l-4.5 1.5L12 2zm0 6.5a3.5 3.5 0 110 7 3.5 3.5 0 010-7z"/>',
+  hextech:
+    '<path fill="currentColor" d="M12 2l7 4v5.5c0 4.5-3 8.4-7 10.5-4-2.1-7-6-7-10.5V6l7-4zm0 4.2L8.2 8.4v4.2L12 16.8l3.8-4.2V8.4L12 6.2z"/>',
+  elder:
+    '<path fill="currentColor" d="M12 2l2.6 4.4L20 5l-2 6 3.5 3-5 2.5L14 22h-4l-2.5-5.5-5-2.5L6 11 4 5l5.4 1.4L12 2zm0 6.8L9.6 13l2.4 4.2 2.4-4.2L12 8.8z"/>',
+  unknown:
+    '<path fill="currentColor" d="M12 3l6.5 9L12 21 5.5 12 12 3zm0 4.2L8.6 12 12 16.8 15.4 12 12 7.2z"/>',
+};
 
 let state = {
   config: null,
@@ -13,43 +57,50 @@ let state = {
   ddVersion: '15.1.1',
 };
 
-// ─────────────────────── WebSocket Connection ───────────────────────
+// ─────────────────────── Message Handlers ───────────────────────
+function handleOverlayMessage(msg) {
+  if (!msg || !msg.type) return;
+  switch (msg.type) {
+    case 'config_update':
+      state.config = msg.payload;
+      applyConfig(msg.payload);
+      if (state.inGame) renderInGame(state.inGame);
+      break;
+    case 'game_state_update':
+      if (msg.payload) {
+        state.inGame = msg.payload;
+        if (msg.payload.ddVersion) state.ddVersion = msg.payload.ddVersion;
+        renderInGame(msg.payload);
+      }
+      break;
+  }
+}
+
 const ws = connectWebSocket('ws://localhost:8080', {
-  onMessage(msg) {
-    switch (msg.type) {
-      case 'config_update':
-        state.config = msg.payload;
-        applyConfig(msg.payload);
-        if (state.inGame) renderInGame(state.inGame);
-        break;
-      case 'game_state_update':
-        if (msg.payload) {
-          state.inGame = msg.payload;
-          if (msg.payload.ddVersion) state.ddVersion = msg.payload.ddVersion;
-          renderInGame(msg.payload);
-        }
-        break;
-    }
-  },
+  onMessage: handleOverlayMessage,
+});
+
+window.addEventListener('message', (event) => {
+  if (event?.data && typeof event.data === 'object' && event.data.type) {
+    handleOverlayMessage(event.data);
+  }
 });
 
 // ─────────────────────── Apply Config ───────────────────────
 function applyConfig(config) {
   if (!config) return;
 
-  if (config.theme) applyTheme(config.theme, config.teams);
-
-  const teams = config.teams;
-  if (teams) {
-    const blue = teams.blue;
-    const red = teams.red;
-
-    setText('hdr-blue-abbr', blue.abbreviation || blue.name || 'BLU');
-    setText('hdr-red-abbr', red.abbreviation || red.name || 'RED');
-
-    setImage('hdr-blue-logo', blue.logoPath);
-    setImage('hdr-red-logo', red.logoPath);
+  if (config.theme || config.teams || config.hudLayout) {
+    applyTheme(config.theme, config.teams, config.hudLayout);
+    applyDisplayFont(config.theme?.fontFamily);
   }
+
+  if (config.teams) {
+    applyTeamHeader('blue', config.teams.blue, config.visibility);
+    applyTeamHeader('red', config.teams.red, config.visibility);
+  }
+
+  applyTournamentCenter(config);
 
   if (config.match) {
     renderMatchScore(config.match);
@@ -57,6 +108,61 @@ function applyConfig(config) {
 
   if (config.visibility) {
     toggleScoreboardColumns(config.visibility);
+  }
+}
+
+function applyDisplayFont(fontFamily) {
+  const isDefaultFont = !fontFamily || /^['"]?Inter\b/i.test(String(fontFamily).trim());
+  document.documentElement.style.setProperty(
+    '--font-display',
+    isDefaultFont ? "'Barlow Condensed', 'Bahnschrift', var(--font-family)" : 'var(--font-family)'
+  );
+}
+
+function applyTeamHeader(side, teamConfig, visibility) {
+  if (!teamConfig) return;
+
+  const fallbackTag = side === 'blue' ? 'BLU' : 'RED';
+  const abbr = (teamConfig.abbreviation || teamConfig.name || fallbackTag).trim();
+  setText(`hdr-${side}-abbr`, abbr);
+  setImage(`hdr-${side}-logo`, teamConfig.logoPath);
+
+  const subEl = document.getElementById(`hdr-${side}-sub`);
+  if (!subEl) return;
+
+  const showCoach = visibility?.showCoachName !== false;
+  const coach = (teamConfig.coach || '').trim();
+  const fullName = (teamConfig.name || '').trim();
+
+  let subtitle = '';
+  if (coach && showCoach) {
+    subtitle = coach;
+  } else if (fullName && fullName.toUpperCase() !== abbr.toUpperCase()) {
+    subtitle = fullName;
+  }
+
+  subEl.textContent = subtitle;
+  subEl.style.display = subtitle ? '' : 'none';
+}
+
+function applyTournamentCenter(config) {
+  const logoEl = document.getElementById('hdr-tournament-logo');
+  const emblemEl = document.getElementById('hdr-center-emblem');
+  if (!logoEl || !emblemEl) return;
+
+  const showLogo =
+    config.visibility?.showTournamentLogo !== false &&
+    config.tournament?.showLogo !== false;
+  const logoPath = config.tournament?.logoPath;
+
+  if (showLogo && logoPath) {
+    if (logoEl.getAttribute('src') !== logoPath) logoEl.src = logoPath;
+    logoEl.style.display = '';
+    emblemEl.style.display = 'none';
+  } else {
+    logoEl.removeAttribute('src');
+    logoEl.style.display = 'none';
+    emblemEl.style.display = '';
   }
 }
 
@@ -83,6 +189,8 @@ function renderMatchScore(match) {
 }
 
 function toggleScoreboardColumns(vis) {
+  if (!vis) return;
+
   const diffCol = document.getElementById('sb-diff');
   if (diffCol) {
     diffCol.style.display = vis.showGoldDifference === false ? 'none' : '';
@@ -92,6 +200,23 @@ function toggleScoreboardColumns(vis) {
     hideEl('hdr-blue-gold-diff');
     hideEl('hdr-red-gold-diff');
   }
+
+  document.querySelectorAll('.sb-items').forEach((el) => {
+    el.style.display = vis.showItemsInScoreboard === false ? 'none' : 'flex';
+  });
+  document.querySelectorAll('.sb-player-name').forEach((el) => {
+    el.style.display = vis.showPlayerNames === false ? 'none' : '';
+  });
+  document.querySelectorAll('.sb-cs').forEach((el) => {
+    el.style.display = vis.showCSInScoreboard === false ? 'none' : '';
+  });
+  document.querySelectorAll('.sb-kda').forEach((el) => {
+    el.style.display = vis.showKDAInScoreboard === false ? 'none' : '';
+  });
+  document.querySelectorAll('.sb-stats-stack').forEach((el) => {
+    const hideStack = vis.showCSInScoreboard === false && vis.showKDAInScoreboard === false;
+    el.style.display = hideStack ? 'none' : 'flex';
+  });
 }
 
 // ─────────────────────── Render In-Game Stats ───────────────────────
@@ -113,23 +238,27 @@ function renderInGame(data) {
     setText('hdr-timer', formatTime(data.gameTime));
   }
 
-  // 2. Header Team Totals (Gold & Kills)
+  // 2. Header Team Totals (Towers, Gold & Kills)
   const blueTeam = data.blueTeam || {};
   const redTeam = data.redTeam || {};
 
   const blueGold = blueTeam.totalGold || 0;
   const redGold = redTeam.totalGold || 0;
 
+  setText('hdr-blue-towers', String(blueTeam.towers ?? 0));
   setText('hdr-blue-gold', formatGold(blueGold));
   setText('hdr-blue-kills', String(blueTeam.totalKills || 0));
 
+  setText('hdr-red-towers', String(redTeam.towers ?? 0));
   setText('hdr-red-gold', formatGold(redGold));
   setText('hdr-red-kills', String(redTeam.totalKills || 0));
 
   // 3. Team Gold Difference (>= 500 threshold, under leading team's total gold)
   renderTeamGoldDifference(blueGold, redGold);
 
-  // 4. Objectives (Drakes)
+  // 4. Objectives (Barons & Elemental Drakes)
+  renderBaronCount('hdr-blue-barons', 'hdr-blue-barons-count', blueTeam.barons ?? 0);
+  renderBaronCount('hdr-red-barons', 'hdr-red-barons-count', redTeam.barons ?? 0);
   renderObjectives('hdr-blue-drakes', blueTeam.dragons || []);
   renderObjectives('hdr-red-drakes', redTeam.dragons || []);
 
@@ -174,18 +303,64 @@ function renderTeamGoldDifference(blueGold, redGold) {
   }
 }
 
+function renderBaronCount(wrapperId, countId, count) {
+  const wrapper = document.getElementById(wrapperId);
+  const countEl = document.getElementById(countId);
+  const numeric = Math.max(0, Number(count) || 0);
+  if (countEl) countEl.textContent = String(numeric);
+  if (wrapper) wrapper.classList.toggle('is-zero', numeric === 0);
+}
+
+function normalizeDragonType(rawType) {
+  const key = String(rawType || '').trim().toLowerCase();
+  return DRAGON_TYPE_MAP[key] || 'unknown';
+}
+
 function renderObjectives(containerId, dragons) {
   const container = document.getElementById(containerId);
   if (!container) return;
 
   container.innerHTML = '';
   dragons.forEach((d) => {
+    const rawType = typeof d === 'string' ? d : d?.type;
+    const normType = normalizeDragonType(rawType);
     const badge = document.createElement('span');
-    const type = (d.type || '').toLowerCase();
-    badge.className = `objective-badge objective-badge--${type}`;
-    badge.title = d.type || 'Dragon';
+    badge.className = `objective-badge objective-badge--${normType}`;
+    badge.title = rawType || 'Dragon';
+    badge.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${DRAGON_SVG_PATHS[normType] || DRAGON_SVG_PATHS.unknown}</svg>`;
     container.appendChild(badge);
   });
+}
+
+function mapPlayerItems(items) {
+  const slots = new Array(7).fill(null);
+  if (!Array.isArray(items) || items.length === 0) return slots;
+
+  const hasSlotNumbers = items.some((it) => typeof it?.slot === 'number');
+  if (!hasSlotNumbers) {
+    items.slice(0, 7).forEach((it, idx) => {
+      if (it && it.itemId) slots[idx] = it;
+    });
+    return slots;
+  }
+
+  const overflow = [];
+  for (const it of items) {
+    if (!it || !it.itemId) continue;
+    const s = it.slot;
+    if (typeof s === 'number' && s >= 0 && s <= 6 && !slots[s]) {
+      slots[s] = it;
+    } else {
+      overflow.push(it);
+    }
+  }
+
+  for (const it of overflow) {
+    const freeIdx = slots.findIndex((x) => x === null);
+    if (freeIdx !== -1) slots[freeIdx] = it;
+  }
+
+  return slots;
 }
 
 function renderTeamScoreboard(containerId, players, side) {
@@ -194,27 +369,36 @@ function renderTeamScoreboard(containerId, players, side) {
 
   const vis = state.config?.visibility || {};
 
-  // Build 5 player rows if not present (without individual player gold)
+  // Build 5 player rows if not present
   while (container.children.length < 5) {
     const row = document.createElement('div');
     row.className = `sb-row sb-row--${side}`;
     row.innerHTML = `
       <div class="sb-items">
-        <div class="sb-item-slot"></div>
-        <div class="sb-item-slot"></div>
-        <div class="sb-item-slot"></div>
-        <div class="sb-item-slot"></div>
-        <div class="sb-item-slot"></div>
-        <div class="sb-item-slot"></div>
+        <div class="sb-item-slot" data-slot="0"></div>
+        <div class="sb-item-slot" data-slot="1"></div>
+        <div class="sb-item-slot" data-slot="2"></div>
+        <div class="sb-item-slot" data-slot="3"></div>
+        <div class="sb-item-slot" data-slot="4"></div>
+        <div class="sb-item-slot" data-slot="5"></div>
+        <div class="sb-item-slot sb-item-slot--trinket" data-slot="6"></div>
       </div>
-      <span class="sb-level">--</span>
       <div class="sb-champ-container">
-        <img class="sb-champ-img" src="" alt="" />
+        <img class="sb-champ-img" alt="" />
+        <span class="sb-level">--</span>
         <span class="sb-respawn-timer" style="display:none;"></span>
       </div>
-      <span class="sb-player-name">---</span>
-      <span class="sb-cs">0</span>
-      <span class="sb-kda">0/0/0</span>
+      <div class="sb-identity">
+        <span class="sb-player-name">---</span>
+        <div class="sb-bars" aria-hidden="true">
+          <div class="sb-bar sb-bar--hp"><div class="sb-bar__fill"></div></div>
+          <div class="sb-bar sb-bar--mp"><div class="sb-bar__fill"></div></div>
+        </div>
+      </div>
+      <div class="sb-stats-stack">
+        <span class="sb-cs">0</span>
+        <span class="sb-kda">0/0/0</span>
+      </div>
     `;
     container.appendChild(row);
   }
@@ -236,7 +420,7 @@ function renderTeamScoreboard(containerId, players, side) {
     const respawnEl = row.querySelector('.sb-respawn-timer');
     if (respawnEl) {
       if (p.isDead && p.respawnTimer > 0) {
-        respawnEl.textContent = Math.ceil(p.respawnTimer);
+        respawnEl.textContent = String(Math.ceil(p.respawnTimer));
         respawnEl.style.display = 'flex';
       } else {
         respawnEl.style.display = 'none';
@@ -245,56 +429,79 @@ function renderTeamScoreboard(containerId, players, side) {
 
     // Level
     const levelEl = row.querySelector('.sb-level');
-    if (levelEl) levelEl.textContent = p.level || '-';
+    if (levelEl) levelEl.textContent = p.level ? String(p.level) : '-';
 
     // Champion Icon
     const champImg = row.querySelector('.sb-champ-img');
-    if (champImg && p.championName) {
-      const iconUrl = getChampionIconUrl(p.championName, state.ddVersion);
-      if (champImg.src !== iconUrl) champImg.src = iconUrl;
+    if (champImg) {
+      if (p.championName) {
+        const iconUrl = getChampionIconUrl(p.championName, state.ddVersion);
+        if (champImg.getAttribute('src') !== iconUrl) champImg.src = iconUrl;
+      } else {
+        champImg.removeAttribute('src');
+      }
     }
 
-    // Player Name (from Riot API)
+    // Player Name
     const nameEl = row.querySelector('.sb-player-name');
     if (nameEl) {
       const name = p.riotId || p.summonerName || 'Player';
       nameEl.textContent = name;
       nameEl.title = name;
+      nameEl.style.display = vis.showPlayerNames === false ? 'none' : '';
     }
 
-    // CS
+    // CS + KDA Stack
+    const statsStackEl = row.querySelector('.sb-stats-stack');
     const csEl = row.querySelector('.sb-cs');
+    const kdaEl = row.querySelector('.sb-kda');
+
     if (csEl) {
       csEl.style.display = vis.showCSInScoreboard === false ? 'none' : '';
       csEl.textContent = String(p.creepScore || 0);
     }
-
-    // KDA
-    const kdaEl = row.querySelector('.sb-kda');
     if (kdaEl) {
       kdaEl.style.display = vis.showKDAInScoreboard === false ? 'none' : '';
       kdaEl.textContent = `${p.kills || 0}/${p.deaths || 0}/${p.assists || 0}`;
     }
+    if (statsStackEl) {
+      const hideStack = vis.showCSInScoreboard === false && vis.showKDAInScoreboard === false;
+      statsStackEl.style.display = hideStack ? 'none' : 'flex';
+    }
 
-    // Items (6 standard slots)
+    // Items (slots 0..5 + slot 6 trinket)
     const itemsContainer = row.querySelector('.sb-items');
     if (itemsContainer) {
       itemsContainer.style.display = vis.showItemsInScoreboard === false ? 'none' : 'flex';
       const itemSlots = itemsContainer.querySelectorAll('.sb-item-slot');
-      const items = p.items || [];
-      itemSlots.forEach((slot, sIdx) => {
-        const item = items[sIdx];
+      const mappedItems = mapPlayerItems(p.items);
+
+      itemSlots.forEach((slotEl, sIdx) => {
+        const item = mappedItems[sIdx];
         if (item && item.itemId) {
           const itemUrl = getItemIconUrl(item.itemId, state.ddVersion);
-          let img = slot.querySelector('img');
+          let img = slotEl.querySelector('img');
           if (!img) {
             img = document.createElement('img');
             img.className = 'sb-item-img';
-            slot.appendChild(img);
+            img.alt = '';
+            slotEl.appendChild(img);
           }
-          if (img.src !== itemUrl) img.src = itemUrl;
+          if (img.getAttribute('src') !== itemUrl) img.src = itemUrl;
+
+          let countEl = slotEl.querySelector('.sb-item-count');
+          if (item.count > 1) {
+            if (!countEl) {
+              countEl = document.createElement('span');
+              countEl.className = 'sb-item-count';
+              slotEl.appendChild(countEl);
+            }
+            countEl.textContent = String(item.count);
+          } else if (countEl) {
+            countEl.remove();
+          }
         } else {
-          slot.innerHTML = '';
+          slotEl.innerHTML = '';
         }
       });
     }
@@ -314,7 +521,7 @@ function renderLaneGoldDiffs(bluePlayers, redPlayers) {
   while (container.children.length < 5) {
     const cell = document.createElement('div');
     cell.className = 'sb-diff-cell sb-diff-cell--even';
-    cell.textContent = '-';
+    cell.innerHTML = '<span class="sb-diff-val">-</span>';
     container.appendChild(cell);
   }
 
@@ -325,9 +532,15 @@ function renderLaneGoldDiffs(bluePlayers, redPlayers) {
     const rp = redPlayers[i];
     if (!cell) continue;
 
+    let valEl = cell.querySelector('.sb-diff-val');
+    if (!valEl) {
+      cell.innerHTML = '<span class="sb-diff-val"></span>';
+      valEl = cell.querySelector('.sb-diff-val');
+    }
+
     if (!bp || !rp) {
       cell.className = 'sb-diff-cell sb-diff-cell--even';
-      cell.textContent = '-';
+      valEl.textContent = '-';
       continue;
     }
 
@@ -336,13 +549,13 @@ function renderLaneGoldDiffs(bluePlayers, redPlayers) {
 
     if (absDiff === 0) {
       cell.className = 'sb-diff-cell sb-diff-cell--even';
-      cell.textContent = '0';
+      valEl.textContent = '0';
     } else if (diff > 0) {
       cell.className = 'sb-diff-cell sb-diff-cell--blue';
-      cell.textContent = formatGold(absDiff);
+      valEl.textContent = formatGold(absDiff);
     } else {
       cell.className = 'sb-diff-cell sb-diff-cell--red';
-      cell.textContent = formatGold(absDiff);
+      valEl.textContent = formatGold(absDiff);
     }
   }
 }
@@ -362,10 +575,10 @@ function setImage(id, src) {
   const el = document.getElementById(id);
   if (!el) return;
   if (src) {
-    el.src = src;
+    if (el.getAttribute('src') !== src) el.src = src;
     el.style.display = '';
   } else {
-    el.src = '';
+    el.removeAttribute('src');
     el.style.display = 'none';
   }
 }

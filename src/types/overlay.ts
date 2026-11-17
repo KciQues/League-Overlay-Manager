@@ -11,6 +11,7 @@ export interface OverlayConfig {
   match: MatchConfig;
   tournament: TournamentConfig;
   visibility: VisibilityConfig;
+  hudLayout?: HudLayoutConfig;
   resolution: Resolution;
   createdAt: string;
   updatedAt: string;
@@ -24,11 +25,49 @@ export interface OverlayTheme {
   accentColor: string;
   backgroundColor: string;
   textColor: string;
+  mutedTextColor?: string;
+  goldColor?: string;
+  borderColor?: string;
   fontFamily: string;
   fontFamilySecondary: string;
   fontSize: FontSizeConfig;
   borderRadius: number;
   opacity: number;
+  backgroundOpacity?: number;
+}
+
+export type HudElementKey =
+  | 'teamAbbr'
+  | 'teamSub'
+  | 'kills'
+  | 'teamGold'
+  | 'teamGoldDiff'
+  | 'towers'
+  | 'barons'
+  | 'dragons'
+  | 'timer'
+  | 'playerName'
+  | 'level'
+  | 'cs'
+  | 'kda'
+  | 'laneDiff';
+
+export interface HudPanelTransform {
+  scale: number;
+  offsetX: number;
+  offsetY: number;
+}
+
+export interface HudElementStyle {
+  fontSize: number;
+  offsetX: number;
+  offsetY: number;
+}
+
+export interface HudLayoutConfig {
+  scoreboardHeader: HudPanelTransform;
+  championsPanel: HudPanelTransform;
+  elements: Record<HudElementKey, HudElementStyle>;
 }
 
 export interface FontSizeConfig {

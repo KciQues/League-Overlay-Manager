@@ -4,7 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>In-Game Overlay</title>
-  <link rel="stylesheet" href="styles.css?v=3" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="styles.css?v=5" />
 </head>
 <body>
   <div id="overlay" class="overlay">
@@ -12,66 +18,119 @@
     <!-- ═══════════════ TOP HEADER BAR ═══════════════ -->
     <header class="header-bar">
 
-      <!-- BLUE TEAM -->
-      <div class="header-team header-team--blue">
-        <img id="hdr-blue-logo" class="header-team__logo" src="" alt="" />
-        <span id="hdr-blue-abbr" class="header-team__name">BLU</span>
-        <div class="header-team__stats">
-          <div class="stat-block stat-block--gold">
-            <svg class="stat-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="12" cy="12" r="10" fill="#d97706" />
-              <circle cx="12" cy="12" r="7.5" fill="#fbbf24" />
-              <circle cx="12" cy="12" r="4" fill="#b45309" opacity="0.45" />
-            </svg>
-            <div class="gold-wrap">
-              <span id="hdr-blue-gold" class="stat-value">0.0K</span>
-              <span id="hdr-blue-gold-diff" class="gold-diff gold-diff--blue"></span>
+      <!-- PRIMARY TOP STRIP (73px) -->
+      <div class="header-primary">
+
+        <!-- BLUE TEAM -->
+        <div class="header-team header-team--blue">
+          <div class="header-team__identity">
+            <div id="hdr-score-blue" class="score-boxes score-boxes--blue"></div>
+            <img id="hdr-blue-logo" class="header-team__logo" alt="" />
+            <div class="header-team__titles">
+              <span id="hdr-blue-abbr" class="header-team__name">BLU</span>
+              <span id="hdr-blue-sub" class="header-team__sub"></span>
             </div>
           </div>
-          <div class="stat-block stat-block--kills">
-            <span class="stat-label">K</span>
-            <span id="hdr-blue-kills" class="stat-value">0</span>
+
+          <div class="header-team__stats">
+            <div class="stat-block stat-block--towers">
+              <svg class="stat-icon stat-icon--tower" viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="currentColor" d="M12 2L9 6.5h6L12 2zm-5.5 5.5h11l-1.4 3.2H7.9L6.5 7.5zm2 4.2h7l1.5 8H7l1.5-8zM5.8 20.5h12.4V22H5.8v-1.5z" />
+              </svg>
+              <span id="hdr-blue-towers" class="stat-value">0</span>
+            </div>
+
+            <div class="stat-block stat-block--gold">
+              <svg class="stat-icon stat-icon--gold" viewBox="0 0 24 24" aria-hidden="true">
+                <ellipse cx="12" cy="13.4" rx="8.6" ry="5.8" transform="rotate(-18 12 13.4)" fill="#8c621d" />
+                <ellipse cx="12" cy="11.2" rx="8.6" ry="5.8" transform="rotate(-18 12 11.2)" fill="#d4a656" stroke="#eab308" stroke-width="0.9" />
+                <ellipse cx="12" cy="11.2" rx="5.1" ry="3.2" transform="rotate(-18 12 11.2)" fill="none" stroke="#7c5210" stroke-width="1.3" opacity="0.72" />
+              </svg>
+              <div class="gold-wrap">
+                <span id="hdr-blue-gold" class="stat-value">0.0K</span>
+                <span id="hdr-blue-gold-diff" class="gold-diff gold-diff--blue"></span>
+              </div>
+            </div>
+
+            <div class="stat-block stat-block--kills">
+              <span id="hdr-blue-kills" class="stat-value">0</span>
+            </div>
           </div>
         </div>
+
+        <!-- CENTER EMBLEM / TOURNAMENT LOGO -->
+        <div class="header-center-crest">
+          <img id="hdr-tournament-logo" class="header-tournament-logo" alt="" style="display:none;" />
+          <svg id="hdr-center-emblem" class="header-center-emblem" viewBox="0 0 32 32" aria-hidden="true">
+            <path fill="currentColor" d="M16 3l3.1 5L25 6l-1.4 8.2L28 16.8l-5 2.8L21.2 26 16 29l-5.2-3L9 19.6l-5-2.8 4.4-2.6L7 6l5.9 2L16 3zm0 5.3l-2 3.5-4-1.2 1.1 5.3-2.7 1.8 3.4 1.9 1.2 4.2 3 1.7 3-1.7 1.2-4.2 3.4-1.9-2.7-1.8 1.1-5.3-4 1.2L16 8.3z" opacity="0.92" />
+            <polygon fill="currentColor" points="16,12 18.7,16.4 16,20.8 13.3,16.4" opacity="0.8" />
+          </svg>
+        </div>
+
+        <!-- RED TEAM -->
+        <div class="header-team header-team--red">
+          <div class="header-team__stats">
+            <div class="stat-block stat-block--kills">
+              <span id="hdr-red-kills" class="stat-value">0</span>
+            </div>
+
+            <div class="stat-block stat-block--gold">
+              <div class="gold-wrap">
+                <span id="hdr-red-gold" class="stat-value">0.0K</span>
+                <span id="hdr-red-gold-diff" class="gold-diff gold-diff--red"></span>
+              </div>
+              <svg class="stat-icon stat-icon--gold" viewBox="0 0 24 24" aria-hidden="true">
+                <ellipse cx="12" cy="13.4" rx="8.6" ry="5.8" transform="rotate(-18 12 13.4)" fill="#8c621d" />
+                <ellipse cx="12" cy="11.2" rx="8.6" ry="5.8" transform="rotate(-18 12 11.2)" fill="#d4a656" stroke="#eab308" stroke-width="0.9" />
+                <ellipse cx="12" cy="11.2" rx="5.1" ry="3.2" transform="rotate(-18 12 11.2)" fill="none" stroke="#7c5210" stroke-width="1.3" opacity="0.72" />
+              </svg>
+            </div>
+
+            <div class="stat-block stat-block--towers">
+              <span id="hdr-red-towers" class="stat-value">0</span>
+              <svg class="stat-icon stat-icon--tower" viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="currentColor" d="M12 2L9 6.5h6L12 2zm-5.5 5.5h11l-1.4 3.2H7.9L6.5 7.5zm2 4.2h7l1.5 8H7l1.5-8zM5.8 20.5h12.4V22H5.8v-1.5z" />
+              </svg>
+            </div>
+          </div>
+
+          <div class="header-team__identity">
+            <div class="header-team__titles">
+              <span id="hdr-red-abbr" class="header-team__name">RED</span>
+              <span id="hdr-red-sub" class="header-team__sub"></span>
+            </div>
+            <img id="hdr-red-logo" class="header-team__logo" alt="" />
+            <div id="hdr-score-red" class="score-boxes score-boxes--red"></div>
+          </div>
+        </div>
+
       </div>
 
-      <!-- CENTER (score, timer, objectives) -->
-      <div class="header-center">
-        <!-- Series score -->
-        <div class="header-score">
-          <div id="hdr-score-blue" class="score-boxes score-boxes--blue"></div>
-          <div class="header-timer-block">
-            <div id="hdr-timer" class="header-timer">00:00</div>
-            <div class="header-objectives">
-              <div id="hdr-blue-drakes" class="objectives-row objectives-row--blue"></div>
-              <div id="hdr-red-drakes"  class="objectives-row objectives-row--red"></div>
-            </div>
+      <!-- SECONDARY SUB-STRIP: BARONS, DRAGONS & TIMER (39px) -->
+      <div class="header-subbar">
+        <div class="header-sub__side header-sub__side--blue">
+          <div id="hdr-blue-barons" class="baron-counter baron-counter--blue is-zero">
+            <svg class="objective-icon objective-icon--baron" viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="currentColor" d="M12 2L8.5 6.4 4.8 4.8 6 10.2 3.8 13l4.6 2.4L10 21h4l1.6-5.6L20.2 13 18 10.2l1.2-5.4-3.7 1.6L12 2zm-3 8.4a1.25 1.25 0 110 2.5 1.25 1.25 0 010-2.5zm6 0a1.25 1.25 0 110 2.5 1.25 1.25 0 010-2.5zm-3 3.4l1.6 3h-3.2l1.6-3z" />
+            </svg>
+            <span id="hdr-blue-barons-count" class="baron-count">0</span>
           </div>
-          <div id="hdr-score-red"  class="score-boxes score-boxes--red"></div>
+          <div id="hdr-blue-drakes" class="objectives-row objectives-row--blue"></div>
         </div>
-      </div>
 
-      <!-- RED TEAM -->
-      <div class="header-team header-team--red">
-        <div class="header-team__stats">
-          <div class="stat-block stat-block--kills">
-            <span id="hdr-red-kills" class="stat-value">0</span>
-            <span class="stat-label">K</span>
-          </div>
-          <div class="stat-block stat-block--gold">
-            <div class="gold-wrap">
-              <span id="hdr-red-gold" class="stat-value">0.0K</span>
-              <span id="hdr-red-gold-diff" class="gold-diff gold-diff--red"></span>
-            </div>
-            <svg class="stat-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="12" cy="12" r="10" fill="#d97706" />
-              <circle cx="12" cy="12" r="7.5" fill="#fbbf24" />
-              <circle cx="12" cy="12" r="4" fill="#b45309" opacity="0.45" />
+        <div class="header-timer-wrap">
+          <div id="hdr-timer" class="header-timer">00:00</div>
+        </div>
+
+        <div class="header-sub__side header-sub__side--red">
+          <div id="hdr-red-drakes" class="objectives-row objectives-row--red"></div>
+          <div id="hdr-red-barons" class="baron-counter baron-counter--red is-zero">
+            <span id="hdr-red-barons-count" class="baron-count">0</span>
+            <svg class="objective-icon objective-icon--baron" viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="currentColor" d="M12 2L8.5 6.4 4.8 4.8 6 10.2 3.8 13l4.6 2.4L10 21h4l1.6-5.6L20.2 13 18 10.2l1.2-5.4-3.7 1.6L12 2zm-3 8.4a1.25 1.25 0 110 2.5 1.25 1.25 0 010-2.5zm6 0a1.25 1.25 0 110 2.5 1.25 1.25 0 010-2.5zm-3 3.4l1.6 3h-3.2l1.6-3z" />
             </svg>
           </div>
         </div>
-        <span id="hdr-red-abbr" class="header-team__name">RED</span>
-        <img id="hdr-red-logo" class="header-team__logo" src="" alt="" />
       </div>
 
     </header>
@@ -98,7 +157,7 @@
 
   </div>
 
-  <script src="../shared/utils.js?v=3"></script>
-  <script src="script.js?v=3"></script>
+  <script src="../shared/utils.js?v=5"></script>
+  <script src="script.js?v=5"></script>
 </body>
 </html>
