@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useConfigStore } from '../stores';
+import { useConfigStore, useGameStore } from '../stores';
 import { DEFAULT_HUD_LAYOUT } from '../stores/configStore';
 import type { HudElementKey } from '../types';
 
@@ -22,7 +22,6 @@ const HUD_ELEMENT_DEFS: HudElementMeta[] = [
   { key: 'teamGoldDiff', label: 'Diferença de Ouro (+K)', section: 'header', minFont: 8, maxFont: 22, mirrored: true },
   { key: 'towers', label: 'Torres', section: 'header', minFont: 12, maxFont: 36, mirrored: true },
   { key: 'barons', label: 'Barões', section: 'header', minFont: 10, maxFont: 30, mirrored: true },
-  { key: 'dragons', label: 'Dragões Elementais', section: 'header', sizeLabel: 'Tamanho dos Ícones', minFont: 10, maxFont: 30, mirrored: true },
   { key: 'timer', label: 'Cronômetro', section: 'header', minFont: 12, maxFont: 36, mirrored: false },
   // Informações dos Campeões
   { key: 'playerName', label: 'Nome do Jogador', section: 'champions', minFont: 9, maxFont: 24, mirrored: true },
@@ -122,7 +121,7 @@ const SliderControl: React.FC<SliderControlProps> = ({
             onChange(Math.max(min, Math.min(max, parsed)));
           }
         }}
-        className="w-11 shrink-0 bg-gray-800 border border-gray-700 rounded px-1 py-0.5 text-[11px] text-center text-white tabular-nums focus:outline-none"
+        className="w-12 shrink-0 bg-gray-800 border border-gray-700 rounded px-1 py-0.5 text-[11px] text-center text-white tabular-nums focus:outline-none"
       />
     </div>
   </div>
@@ -138,6 +137,7 @@ export const OverlayEditor: React.FC = () => {
     resetHudLayout,
     updateVisibility,
   } = useConfigStore();
+  const inGame = useGameStore((s) => s.inGame);
   const overlay = getActiveOverlay();
 
   const [previewType, setPreviewType] = useState<'champselect' | 'ingame'>('ingame');
@@ -145,6 +145,7 @@ export const OverlayEditor: React.FC = () => {
   const [elementFilter, setElementFilter] = useState<'all' | 'header' | 'champions'>('all');
   const [selectedElement, setSelectedElement] = useState<HudElementKey>('teamAbbr');
   const [previewScale, setPreviewScale] = useState<number>(0.45);
+  const [showDragonPreview, setShowDragonPreview] = useState<boolean>(true);
 
   const previewWrapperRef = useRef<HTMLDivElement | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
@@ -172,6 +173,16 @@ export const OverlayEditor: React.FC = () => {
     );
   }, [overlay, previewType]);
 
+  // Show sample dragon icons ONLY inside the Editor preview iframe while adjusting layout without an active match
+  useEffect(() => {
+    if (!iframeRef.current?.contentWindow || previewType !== 'ingame') return;
+    const enabled = !inGame && activeTab === 'layout' && showDragonPreview;
+    iframeRef.current.contentWindow.postMessage(
+      { type: 'editor_preview_dragons', payload: { enabled } },
+      '*',
+    );
+  }, [showDragonPreview, activeTab, previewType, inGame]);
+
   if (!overlay) {
     return (
       <div className="flex items-center justify-center h-64 text-gray-400">
@@ -182,6 +193,7 @@ export const OverlayEditor: React.FC = () => {
 
   const { theme, visibility } = overlay;
   const hudLayout = overlay.hudLayout ?? DEFAULT_HUD_LAYOUT;
+  const dragonsCfg = hudLayout.elements.dragons ?? DEFAULT_HUD_LAYOUT.elements.dragons;
   const bgOpacity = theme.backgroundOpacity ?? 0.99;
 
   const filteredElements = HUD_ELEMENT_DEFS.filter(
@@ -246,6 +258,15 @@ export const OverlayEditor: React.FC = () => {
                     { type: 'config_update', payload: overlay },
                     '*',
                   );
+                  if (previewType === 'ingame') {
+                    iframeRef.current?.contentWindow?.postMessage(
+                      {
+                        type: 'editor_preview_dragons',
+                        payload: { enabled: !inGame && activeTab === 'layout' && showDragonPreview },
+                      },
+                      '*',
+                    );
+                  }
                 }}
                 className="w-[1920px] h-[1080px] origin-top-left border-0 pointer-events-none bg-transparent"
               />
@@ -516,6 +537,95 @@ export const OverlayEditor: React.FC = () => {
                     onReset={() => updateHudPanel('championsPanel', { offsetY: 0 })}
                   />
                 </div>
+              </div>
+
+              {/* Panel 3: Dragon Icons Size & Position */}
+              <div className="p-3.5 rounded-xl bg-gray-800/50 border border-amber-500/30 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-amber-300">
+                    Ícones de Dragão
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    {!inGame && (
+                      <button
+                        type="button"
+                        onClick={() => setShowDragonPreview((v) => !v)}
+                        className={`text-[10px] px-2 py-0.5 rounded transition-colors ${
+                          showDragonPreview
+                            ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                            : 'bg-gray-800 text-gray-400 hover:text-white'
+                        }`}
+                        title="Exibe ícones de exemplo apenas na pré-visualização do editor (não aparece no OBS)"
+                      >
+                        {showDragonPreview ? 'Prévia: Ativa' : 'Prévia: Oculta'}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateHudElement('dragons', {
+                          ...DEFAULT_HUD_LAYOUT.elements.dragons,
+                        })
+                      }
+                      className="text-[10px] px-2 py-0.5 rounded bg-gray-800 hover:bg-gray-700 text-gray-400 hover:text-white"
+                    >
+                      Resetar Dragões
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <SliderControl
+                    label="Tamanho"
+                    value={dragonsCfg.fontSize}
+                    min={10}
+                    max={40}
+                    step={1}
+                    onChange={(fontSize) => updateHudElement('dragons', { fontSize })}
+                    onReset={() =>
+                      updateHudElement('dragons', {
+                        fontSize: DEFAULT_HUD_LAYOUT.elements.dragons.fontSize,
+                      })
+                    }
+                  />
+                  <SliderControl
+                    label="Espaçamento"
+                    value={dragonsCfg.gap ?? 6}
+                    min={0}
+                    max={24}
+                    step={1}
+                    onChange={(gap) => updateHudElement('dragons', { gap })}
+                    onReset={() =>
+                      updateHudElement('dragons', {
+                        gap: DEFAULT_HUD_LAYOUT.elements.dragons.gap ?? 6,
+                      })
+                    }
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 pt-1">
+                  <SliderControl
+                    label="Posição X"
+                    value={dragonsCfg.offsetX}
+                    min={-420}
+                    max={420}
+                    step={1}
+                    onChange={(offsetX) => updateHudElement('dragons', { offsetX })}
+                    onReset={() => updateHudElement('dragons', { offsetX: 0 })}
+                  />
+                  <SliderControl
+                    label="Posição Y"
+                    value={dragonsCfg.offsetY}
+                    min={-100}
+                    max={120}
+                    step={1}
+                    onChange={(offsetY) => updateHudElement('dragons', { offsetY })}
+                    onReset={() => updateHudElement('dragons', { offsetY: 0 })}
+                  />
+                </div>
+                <p className="text-[10px] text-gray-500">
+                  Posição X é espelhada simetricamente entre o time esquerdo e o direito.
+                </p>
               </div>
 
               {/* Individual Elements: Font Sizes & Positions */}

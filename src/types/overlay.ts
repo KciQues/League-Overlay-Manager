@@ -62,6 +62,7 @@ export interface HudElementStyle {
   fontSize: number;
   offsetX: number;
   offsetY: number;
+  gap?: number;
 }
 
 export interface HudLayoutConfig {

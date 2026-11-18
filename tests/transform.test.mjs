@@ -2,6 +2,7 @@
 // and verifies alignment, gold conservation, and gold-data.json rules.
 import assert from 'node:assert/strict';
 import { transformAllGameData } from '../live-transform.js';
+import { parseLcuTimelineMatch } from '../lcu-replay-timeline.js';
 import {
   getPassiveGoldAtTime,
   getBaseKillGoldForLevel,
@@ -126,6 +127,81 @@ const chovyNoKills = transformAllGameData({ ...devalPayload, events: { Events: [
 const chovyAfter3 = transformAllGameData(devalPayload, '26.1.1').players[0].gold;
 // 1st death = 300g, 2nd ~= 214.3g, 3rd ~= 153.1g -> ~667g (significantly below old 3*300 or static 900)
 assert.ok(chovyAfter3 - chovyNoKills >= 660 && chovyAfter3 - chovyNoKills <= 675, `Expected ~667g devalued kills, got ${chovyAfter3 - chovyNoKills}`);
+
+// DragonKill side & element attribution checks (including RiotID #TAG, case mismatch, and pet assister fallback)
+const drakePayload = {
+  activePlayer: {},
+  allPlayers: [
+    mkPlayer('Kiin', 'Kaisa', 'ORDER', 'TOP', 0, 100),
+    mkPlayer('Ruler', 'Ezreal', 'ORDER', 'BOTTOM', 0, 100),
+    mkPlayer('Bin', 'Gnar', 'CHAOS', 'TOP', 0, 100),
+    mkPlayer('Viper', 'Ziggs', 'CHAOS', 'BOTTOM', 0, 100),
+  ],
+  events: { Events: [
+    { EventID: 1, EventName: 'DragonKill', EventTime: 320, KillerName: 'Kiin#BR1', DragonType: 'Chemtech', Assisters: [] },
+    { EventID: 2, EventName: 'DragonKill', EventTime: 650, KillerName: 'bin', DragonType: 'Fire', Assisters: [] },
+    { EventID: 3, EventName: 'DragonKill', EventTime: 980, KillerName: 'Voidspawn', DragonType: 'Water', Assisters: ['Viper'] },
+  ] },
+  gameData: { gameMode: 'CLASSIC', gameTime: 1000, mapName: 'Map11', mapNumber: 11, mapTerrain: 'Chemtech' },
+};
+const drakeState = transformAllGameData(drakePayload, '26.1.1');
+assert.deepEqual(drakeState.blueTeam.dragons, [{ type: 'Chemtech', time: 320 }]);
+assert.deepEqual(drakeState.redTeam.dragons, [{ type: 'Fire', time: 650 }, { type: 'Water', time: 980 }]);
+
+// Replay rewind: duplicated EventID/timestamps and future dragons past gameTime must not appear
+const rewindPayload = {
+  ...drakePayload,
+  events: { Events: [
+    ...drakePayload.events.Events,
+    { EventID: 99, EventName: 'DragonKill', EventTime: 321, KillerName: 'Kiin', DragonType: 'Chemtech', Assisters: [] },
+    { EventID: 100, EventName: 'DragonKill', EventTime: 1300, KillerName: 'Bin', DragonType: 'Earth', Assisters: [] },
+  ] },
+};
+const rewindState = transformAllGameData(rewindPayload, '26.1.1');
+assert.deepEqual(rewindState.blueTeam.dragons, [{ type: 'Chemtech', time: 320 }]);
+assert.deepEqual(rewindState.redTeam.dragons, [{ type: 'Fire', time: 650 }, { type: 'Water', time: 980 }]);
+
+// LCU Replay Timeline fallback: supplies exact dragons/barons/towers by timestamp when /allgamedata omits DragonKill
+const parsedTimeline = parseLcuTimelineMatch(
+  {
+    gameId: 3301209216,
+    participants: [
+      { participantId: 2, teamId: 100 },
+      { participantId: 7, teamId: 200 },
+    ],
+  },
+  {
+    frames: [
+      {
+        events: [
+          { type: 'ELITE_MONSTER_KILL', monsterType: 'DRAGON', monsterSubType: 'HEXTECH_DRAGON', killerId: 2, timestamp: 389577 },
+          { type: 'ELITE_MONSTER_KILL', monsterType: 'DRAGON', monsterSubType: 'FIRE_DRAGON', killerId: 7, timestamp: 710720 },
+          { type: 'ELITE_MONSTER_KILL', monsterType: 'BARON_NASHOR', killerId: 2, timestamp: 1531778 },
+          { type: 'BUILDING_KILL', buildingType: 'TOWER_BUILDING', teamId: 200, timestamp: 964559 },
+        ],
+      },
+    ],
+  },
+);
+assert.equal(parsedTimeline.dragons.length, 2);
+
+const replayNoApiEvents = {
+  ...drakePayload,
+  events: { Events: [{ EventID: 0, EventName: 'GameStart', EventTime: 0 }] },
+  gameData: { gameMode: 'CLASSIC', gameTime: 395.8, mapName: 'Map11', mapNumber: 11, mapTerrain: 'Default' },
+};
+const at395 = transformAllGameData(replayNoApiEvents, '26.1.1', null, parsedTimeline);
+assert.deepEqual(at395.blueTeam.dragons, [{ type: 'Hextech', time: 389.577 }]);
+assert.deepEqual(at395.redTeam.dragons, []);
+assert.equal(at395.blueTeam.towers, 0);
+
+const at720 = transformAllGameData({ ...replayNoApiEvents, gameData: { ...replayNoApiEvents.gameData, gameTime: 720 } }, '26.1.1', null, parsedTimeline);
+assert.deepEqual(at720.blueTeam.dragons, [{ type: 'Hextech', time: 389.577 }]);
+assert.deepEqual(at720.redTeam.dragons, [{ type: 'Fire', time: 710.72 }]);
+
+const at380Rewind = transformAllGameData({ ...replayNoApiEvents, gameData: { ...replayNoApiEvents.gameData, gameTime: 380 } }, '26.1.1', null, parsedTimeline);
+assert.deepEqual(at380Rewind.blueTeam.dragons, []);
+assert.deepEqual(at380Rewind.redTeam.dragons, []);
 
 console.log('transform OK', JSON.stringify({
   blueTotal: s.blueTeam.totalGold,

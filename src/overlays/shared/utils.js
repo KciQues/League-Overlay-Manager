@@ -133,6 +133,9 @@
         if (typeof cfg.offsetY === 'number') {
           root.style.setProperty(`--pos-${cssKey}-y`, `${cfg.offsetY}px`);
         }
+        if (typeof cfg.gap === 'number') {
+          root.style.setProperty(`--${cssKey}-gap`, `${cfg.gap}px`);
+        }
       });
     }
   }

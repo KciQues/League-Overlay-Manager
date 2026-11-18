@@ -28,7 +28,7 @@ export const DEFAULT_HUD_LAYOUT: HudLayoutConfig = {
     teamGoldDiff: { fontSize: 11, offsetX: 0, offsetY: 0 },
     towers: { fontSize: 24, offsetX: 0, offsetY: 0 },
     barons: { fontSize: 17, offsetX: 0, offsetY: 0 },
-    dragons: { fontSize: 16, offsetX: 0, offsetY: 0 },
+    dragons: { fontSize: 16, offsetX: 0, offsetY: 0, gap: 6 },
     timer: { fontSize: 21, offsetX: 0, offsetY: 0 },
     playerName: { fontSize: 14, offsetX: 0, offsetY: 0 },
     level: { fontSize: 11, offsetX: 0, offsetY: 0 },

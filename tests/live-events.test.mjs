@@ -131,11 +131,18 @@ await new Promise((resolve, reject) => {
       // Bin: +14g ranged minion + 125g top plate = +139g
       assert.equal(getGold(withLiveEvents, 'Bin') - getGold(baselineState, 'Bin'), 139);
 
-      // Once /allgamedata receives DragonKill at 635, must NOT double-count dragon gold
+      // Once /allgamedata receives DragonKill at 635, must NOT double-count dragon gold OR duplicate dragon icons
       payload.events.Events.push({ EventID: 11, EventName: 'DragonKill', EventTime: 635, KillerName: 'Kiin', DragonType: 'Air' });
       const afterMirror = transformAllGameData(payload, '15.1.1', reader);
       assertTeamMatchesPlayerSum(afterMirror);
       assert.equal(getGold(afterMirror, 'Kiin'), getGold(withLiveEvents, 'Kiin'));
+      assert.deepEqual(afterMirror.blueTeam.dragons, [{ type: 'Air', time: 635 }]);
+
+      // If LiveEvents sees OnKill SRU_Dragon_Chemtech without /allgamedata DragonKill, Blue/Red dragons still update
+      reader.feedEvent({ EventName: 'OnKill', EventID: 99, EventTime: 640, EventData: { KillerName: 'Bin', VictimName: 'SRU_Dragon_Chemtech' } });
+      payload.gameData.gameTime = 642;
+      const withTcpDragon = transformAllGameData(payload, '15.1.1', reader);
+      assert.deepEqual(withTcpDragon.redTeam.dragons, [{ type: 'Chemtech', time: 640 }]);
 
       reader.stop();
       server.close();

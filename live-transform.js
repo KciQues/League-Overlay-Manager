@@ -107,7 +107,20 @@ function ddragonId(p) {
 
 function playerKeys(p) {
   const keys = [p.summonerName, p.riotIdGameName, p.riotId, (p.riotId || '').split('#')[0]];
-  return keys.filter(Boolean);
+  return keys.map((k) => (typeof k === 'string' ? k.trim() : '')).filter(Boolean);
+}
+
+function lookupPlayer(exactMap, lowerMap, rawName) {
+  if (typeof rawName !== 'string') return undefined;
+  const trimmed = rawName.trim();
+  if (!trimmed) return undefined;
+  if (exactMap.has(trimmed)) return exactMap.get(trimmed);
+  const tagless = trimmed.split('#')[0].trim();
+  if (tagless && exactMap.has(tagless)) return exactMap.get(tagless);
+  const lower = trimmed.toLowerCase();
+  if (lowerMap.has(lower)) return lowerMap.get(lower);
+  const lowerTagless = tagless.toLowerCase();
+  return lowerTagless ? lowerMap.get(lowerTagless) : undefined;
 }
 
 function sortByPosition(players) {
@@ -120,7 +133,25 @@ function sortByPosition(players) {
   });
 }
 
-export function transformAllGameData(data, ddVersion, liveEvents = null) {
+function mergeSupplementalDragons(blueDragons, redDragons, entries, maxTime = Infinity) {
+  if (!Array.isArray(entries) || entries.length === 0) return;
+  for (const ev of entries) {
+    const evTime = Number(ev?.time) || 0;
+    if (evTime > maxTime) continue;
+    const list = ev?.team === 'blue' ? blueDragons : ev?.team === 'red' ? redDragons : null;
+    if (!list) continue;
+    const match = list.find((d) => Math.abs((Number(d.time) || 0) - evTime) <= 15);
+    if (match) {
+      if ((!match.type || match.type === 'unknown') && ev.type && ev.type !== 'unknown') {
+        match.type = ev.type;
+      }
+    } else {
+      list.push({ type: ev.type || 'unknown', time: evTime });
+    }
+  }
+}
+
+export function transformAllGameData(data, ddVersion, liveEvents = null, replayTimeline = null) {
   if (!data || !Array.isArray(data.allPlayers)) return null;
 
   const gameTime = data.gameData?.gameTime ?? 0;
@@ -134,13 +165,18 @@ export function transformAllGameData(data, ddVersion, liveEvents = null) {
 
   const n = data.allPlayers.length;
   const nameToIndex = new Map();
+  const nameToIndexLower = new Map();
   const nameToTeam = new Map();
+  const nameToTeamLower = new Map();
   const eventBonus = new Array(n).fill(0);
 
   data.allPlayers.forEach((p, idx) => {
     for (const k of playerKeys(p)) {
-      nameToIndex.set(k, idx);
-      nameToTeam.set(k, p.team);
+      if (!nameToIndex.has(k)) nameToIndex.set(k, idx);
+      if (!nameToTeam.has(k)) nameToTeam.set(k, p.team);
+      const lk = k.toLowerCase();
+      if (!nameToIndexLower.has(lk)) nameToIndexLower.set(lk, idx);
+      if (!nameToTeamLower.has(lk)) nameToTeamLower.set(lk, p.team);
     }
   });
 
@@ -194,13 +230,13 @@ export function transformAllGameData(data, ddVersion, liveEvents = null) {
   };
 
   for (const e of events) {
-    const killerTeam = nameToTeam.get(e.KillerName);
-    const killerIdx = nameToIndex.get(e.KillerName);
-    const victimIdx = nameToIndex.get(e.VictimName);
+    const killerTeam = lookupPlayer(nameToTeam, nameToTeamLower, e.KillerName);
+    const killerIdx = lookupPlayer(nameToIndex, nameToIndexLower, e.KillerName);
+    const victimIdx = lookupPlayer(nameToIndex, nameToIndexLower, e.VictimName);
 
     switch (e.EventName) {
       case 'FirstBlood': {
-        creditPlayer(nameToIndex.get(e.Recipient), cfg.firstBloodBonus, 'killAssist');
+        creditPlayer(lookupPlayer(nameToIndex, nameToIndexLower, e.Recipient), cfg.firstBloodBonus, 'killAssist');
         break;
       }
       case 'ChampionKill': {
@@ -235,7 +271,7 @@ export function transformAllGameData(data, ddVersion, liveEvents = null) {
         const assisters = Array.isArray(e.Assisters) ? e.Assisters : [];
         if (assisters.length > 0) {
           const share = (cfg.assistRatio * effectiveBaseForAssist) / assisters.length;
-          for (const a of assisters) creditPlayer(nameToIndex.get(a), share, 'killAssist');
+          for (const a of assisters) creditPlayer(lookupPlayer(nameToIndex, nameToIndexLower, a), share, 'killAssist');
         }
 
         if (victimIdx !== undefined) {
@@ -268,7 +304,7 @@ export function transformAllGameData(data, ddVersion, liveEvents = null) {
         const localParticipants = [];
         if (killerIdx !== undefined) localParticipants.push(killerIdx);
         for (const a of e.Assisters ?? []) {
-          const aIdx = nameToIndex.get(a);
+          const aIdx = lookupPlayer(nameToIndex, nameToIndexLower, a);
           if (aIdx !== undefined && !localParticipants.includes(aIdx)) localParticipants.push(aIdx);
         }
         if (localParticipants.length > 0) {
@@ -288,9 +324,31 @@ export function transformAllGameData(data, ddVersion, liveEvents = null) {
         break;
       }
       case 'DragonKill': {
-        if (killerTeam) sideOf(killerTeam).dragons.push({ type: e.DragonType || 'unknown', time: e.EventTime });
+        const eventTime = Number(e.EventTime) || 0;
+        if (gameTime > 0 && eventTime > gameTime + 2) break;
+
+        let dragonTeam = killerTeam ?? lookupPlayer(nameToTeam, nameToTeamLower, e.Recipient);
+        if (!dragonTeam && Array.isArray(e.Assisters)) {
+          for (const a of e.Assisters) {
+            const t = lookupPlayer(nameToTeam, nameToTeamLower, a);
+            if (t) {
+              dragonTeam = t;
+              break;
+            }
+          }
+        }
+        const dragonType = e.DragonType || 'unknown';
+        if (dragonTeam) {
+          const list = sideOf(dragonTeam).dragons;
+          const dup = list.some(
+            (d) =>
+              Math.abs((Number(d.time) || 0) - eventTime) <= 10 &&
+              String(d.type || '').toLowerCase() === String(dragonType).toLowerCase(),
+          );
+          if (!dup) list.push({ type: dragonType, time: eventTime });
+        }
         const isElder = String(e.DragonType || '').toLowerCase() === 'elder';
-        awardEpic('DragonKill', killerIdx, killerTeam, isElder);
+        awardEpic('DragonKill', killerIdx, dragonTeam, isElder);
         break;
       }
       case 'BaronKill':
@@ -309,6 +367,25 @@ export function transformAllGameData(data, ddVersion, liveEvents = null) {
         break;
     }
   }
+
+  const maxTimelineTime = gameTime > 0 ? gameTime + 1.5 : 0;
+  if (useLiveEvents && typeof liveEvents.getDragonKills === 'function') {
+    mergeSupplementalDragons(blue.dragons, red.dragons, liveEvents.getDragonKills(gameTime), Infinity);
+  }
+  if (replayTimeline) {
+    mergeSupplementalDragons(blue.dragons, red.dragons, replayTimeline.dragons, maxTimelineTime);
+    const countUpTo = (arr, team) =>
+      Array.isArray(arr) ? arr.filter((ev) => ev?.team === team && (Number(ev.time) || 0) <= maxTimelineTime).length : 0;
+    blue.barons = Math.max(blue.barons, countUpTo(replayTimeline.barons, 'blue'));
+    red.barons = Math.max(red.barons, countUpTo(replayTimeline.barons, 'red'));
+    blue.heralds = Math.max(blue.heralds, countUpTo(replayTimeline.heralds, 'blue'));
+    red.heralds = Math.max(red.heralds, countUpTo(replayTimeline.heralds, 'red'));
+    blue.towers = Math.max(blue.towers, countUpTo(replayTimeline.towers, 'blue'));
+    red.towers = Math.max(red.towers, countUpTo(replayTimeline.towers, 'red'));
+  }
+
+  blue.dragons.sort((a, b) => (Number(a.time) || 0) - (Number(b.time) || 0));
+  red.dragons.sort((a, b) => (Number(a.time) || 0) - (Number(b.time) || 0));
 
   const { startGold, passiveGold } = getPassiveGoldAtTime(gameTime, gameMode);
 

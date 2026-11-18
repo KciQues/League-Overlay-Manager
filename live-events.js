@@ -81,6 +81,19 @@ const SPECTATOR_EPIC_HOOKS = [
   { pattern: /^OnKillAtakhan/i, kind: 'Atakhan', allDataType: 'AtakhanKill' },
 ];
 
+function extractDragonElement(raw) {
+  const s = String(raw || '').trim().toLowerCase();
+  if (!s) return null;
+  if (s.includes('chemtech')) return 'Chemtech';
+  if (s.includes('hextech')) return 'Hextech';
+  if (s.includes('infernal') || s.includes('fire')) return 'Fire';
+  if (s.includes('ocean') || s.includes('water')) return 'Water';
+  if (s.includes('mountain') || s.includes('earth')) return 'Earth';
+  if (s.includes('cloud') || s.includes('air') || s.includes('wind')) return 'Air';
+  if (s.includes('elder')) return 'Elder';
+  return null;
+}
+
 /**
  * Returns the exact Creep Score (CS) delta for a killed unit on OnKill.
  * Queries gold-data.json via gold-economy.js to bypass Riot's 10-by-10 CS floor.
@@ -124,6 +137,7 @@ export class SpectatorLiveEventsReader {
     this.championKillPayouts = new Map();
     this.pendingSpectatorObjectives = [];
     this.pendingSpectatorStructures = [];
+    this.observedDragons = [];
     this.pendingEpicCsMatch = new Map();
     this.gameMode = 'CLASSIC';
     this.lastGameTime = 0;
@@ -165,6 +179,7 @@ export class SpectatorLiveEventsReader {
     this.championKillPayouts.clear();
     this.pendingSpectatorObjectives = [];
     this.pendingSpectatorStructures = [];
+    this.observedDragons = [];
     this.pendingEpicCsMatch.clear();
     this.gameMode = 'CLASSIC';
     this.lastGameTime = 0;
@@ -412,6 +427,52 @@ export class SpectatorLiveEventsReader {
     const key = normalizeKey(name);
     if (!key) return null;
     return this.aliasToTracker.get(key) ?? null;
+  }
+
+  resolveTeamForActors(killer, assisters = []) {
+    const kt = this.findTracker(killer);
+    if (kt?.team) return kt.team;
+    for (const a of assisters) {
+      const at = this.findTracker(a);
+      if (at?.team) return at.team;
+    }
+    return null;
+  }
+
+  recordDragonKill(killer, assisters, rawElement, eventTime) {
+    const element = extractDragonElement(rawElement);
+    const time = Number(eventTime) || 0;
+    const team = this.resolveTeamForActors(killer, assisters);
+
+    for (const entry of this.observedDragons) {
+      const entryTeam = entry.team ?? this.resolveTeamForActors(entry.killer, entry.assisters);
+      const sameTeam = team && entryTeam ? team === entryTeam : (killer && normalizeKey(killer) === normalizeKey(entry.killer));
+      if (sameTeam && Math.abs((entry.time ?? 0) - time) <= 15) {
+        if (!entry.team && team) entry.team = team;
+        if ((!entry.type || entry.type === 'unknown') && element) entry.type = element;
+        return;
+      }
+    }
+
+    this.observedDragons.push({
+      killer: killer || '',
+      assisters: Array.isArray(assisters) ? [...assisters] : [],
+      team,
+      type: element || 'unknown',
+      time,
+    });
+  }
+
+  getDragonKills(gameTime = Infinity) {
+    const limit = typeof gameTime === 'number' && Number.isFinite(gameTime) ? gameTime + 2 : Infinity;
+    const out = [];
+    for (const entry of this.observedDragons) {
+      if ((entry.time ?? 0) > limit) continue;
+      const team = entry.team ?? this.resolveTeamForActors(entry.killer, entry.assisters);
+      if (!team) continue;
+      out.push({ team, type: entry.type || 'unknown', time: entry.time ?? 0 });
+    }
+    return out;
   }
 
   getOrCreateTrackerByName(name) {
@@ -704,6 +765,10 @@ export class SpectatorLiveEventsReader {
       const csDelta = econ.cs;
       if (bounty <= 0 && csDelta <= 0) return false;
 
+      if (econ.epicKind === 'Dragon' || /^SRU_Dragon/i.test(victim)) {
+        this.recordDragonKill(killer, assisters, victim, eventTime);
+      }
+
       const tracker = this.getOrCreateTrackerByName(killer);
       let credited = false;
       if (tracker) {
@@ -767,6 +832,14 @@ export class SpectatorLiveEventsReader {
     // 5. Spectator epic objective hooks (deduped against /allgamedata at render time)
     for (const spec of SPECTATOR_EPIC_HOOKS) {
       if (spec.pattern.test(eventName)) {
+        if (spec.kind === 'Dragon') {
+          this.recordDragonKill(
+            killer,
+            assisters,
+            data.DragonType ?? data.dragonType ?? data.Element ?? victim,
+            eventTime,
+          );
+        }
         const payout = getEpicObjectiveGold(spec.kind);
         this.pendingSpectatorObjectives.push({
           kind: spec.kind,

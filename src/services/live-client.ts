@@ -168,43 +168,41 @@ export class LiveClientService extends EventEmitter {
 
     // Derive objective counts from events
     const events = data.events.Events;
-    const teamNames = new Set(teamPlayers.map((p) => p.summonerName));
+    const teamNames = new Set<string>();
+    for (const p of teamPlayers) {
+      for (const raw of [p.summonerName, p.riotIdGameName, p.riotId, p.riotId?.split('#')[0]]) {
+        const key = raw?.trim().toLowerCase();
+        if (key) teamNames.add(key);
+      }
+    }
+    const matchesTeamName = (candidate?: string): boolean => {
+      if (!candidate) return false;
+      const trimmed = candidate.trim().toLowerCase();
+      return teamNames.has(trimmed) || teamNames.has(trimmed.split('#')[0].trim());
+    };
 
     const towers = events.filter(
-      (e) =>
-        e.EventName === 'TurretKilled' &&
-        e.KillerName !== undefined &&
-        teamNames.has(e.KillerName),
+      (e) => e.EventName === 'TurretKilled' && matchesTeamName(e.KillerName),
     ).length;
 
     const dragons: DragonKill[] = events
       .filter(
         (e) =>
           e.EventName === 'DragonKill' &&
-          e.KillerName !== undefined &&
-          teamNames.has(e.KillerName),
+          (matchesTeamName(e.KillerName) || e.Assisters?.some((a) => matchesTeamName(a))),
       )
       .map((e) => ({ type: e.DragonType ?? 'unknown', time: e.EventTime }));
 
     const barons = events.filter(
-      (e) =>
-        e.EventName === 'BaronKill' &&
-        e.KillerName !== undefined &&
-        teamNames.has(e.KillerName),
+      (e) => e.EventName === 'BaronKill' && matchesTeamName(e.KillerName),
     ).length;
 
     const heralds = events.filter(
-      (e) =>
-        e.EventName === 'HeraldKill' &&
-        e.KillerName !== undefined &&
-        teamNames.has(e.KillerName),
+      (e) => e.EventName === 'HeraldKill' && matchesTeamName(e.KillerName),
     ).length;
 
     const inhibitors = events.filter(
-      (e) =>
-        e.EventName === 'InhibKilled' &&
-        e.KillerName !== undefined &&
-        teamNames.has(e.KillerName),
+      (e) => e.EventName === 'InhibKilled' && matchesTeamName(e.KillerName),
     ).length;
 
     return {

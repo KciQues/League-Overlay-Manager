@@ -32,19 +32,27 @@ const DRAGON_TYPE_MAP = {
   elder: 'elder',
 };
 
-const DRAGON_SVG_PATHS = {
-  cloud:
-    '<path fill="currentColor" d="M4 17.4c4.5-.8 7.5-3.2 9.2-7.4 1.8-4.4 5-6.5 7.3-7-.8 2.8-1.5 5.4-3.7 8.4-2.2 3-5.6 5.4-12.8 6zm3.2 3c3.5-.6 6-2.4 7.7-5.6 1.5-2.8 3.6-4.4 5.4-5.1-.5 2.4-1.4 4.7-3.2 6.8-2.2 2.4-5.4 3.8-9.9 3.9z"/>',
-  infernal:
-    '<path fill="currentColor" d="M12.6 2c.3 3.4-1.4 5.3-3.2 7.2-1.8 1.9-2.8 3.7-2.3 6.3.4 2.1 2 3.8 4.2 4.5-.9-1.2-1.1-2.8-.2-4.2.8-1.2 2.2-2.1 2.7-3.8 1.1 1.3 1.7 2.8 1.3 4.5-.2 1-.8 2-1.7 2.8 2.9-.7 5-3.1 5.2-6.1.2-3.4-1.9-6.6-6.1-11.2z"/>',
-  mountain:
-    '<path fill="currentColor" d="M12 2.5L4.5 14 12 21.5 19.5 14 12 2.5zm0 4.2l3.8 6.8H8.2L12 6.7zm0 11.4l-3.4-3.3h6.8L12 18.1z"/>',
-  ocean:
-    '<path fill="currentColor" d="M12 2.5C9 7 6 10.5 6 14.3A6 6 0 0012 20.5a6 6 0 006-6.2c0-3.8-3-7.3-6-11.8zm-2.3 11.7c.7-1.6 1.7-3 2.3-4.3.7 1.3 1.6 2.7 2.3 4.3a2.6 2.6 0 01-2.3 3.8 2.6 2.6 0 01-2.3-3.8z"/>',
-  chemtech:
-    '<path fill="currentColor" d="M12 2L9.5 6.5 5 5l1.5 5.5L3 13l5 2.5L9.5 21h5L16 15.5l5-2.5-3.5-2.5L19 5l-4.5 1.5L12 2zm0 6.5a3.5 3.5 0 110 7 3.5 3.5 0 010-7z"/>',
-  hextech:
-    '<path fill="currentColor" d="M12 2l7 4v5.5c0 4.5-3 8.4-7 10.5-4-2.1-7-6-7-10.5V6l7-4zm0 4.2L8.2 8.4v4.2L12 16.8l3.8-4.2V8.4L12 6.2z"/>',
+// Primary icons come from the project-level Icons/ folder (served at /icons by server.js);
+// local copies in ./dragons/ are used as a fallback if /icons is unavailable.
+const DRAGON_IMAGE_MAP = {
+  chemtech: '/icons/Drake_Soul_Icon_-_Chemtech.webp',
+  cloud: '/icons/Drake_Soul_Icon_-_Cloud.webp',
+  hextech: '/icons/Drake_Soul_Icon_-_Hextech.webp',
+  infernal: '/icons/Drake_Soul_Icon_-_Infernal.webp',
+  mountain: '/icons/Drake_Soul_Icon_-_Mountain.webp',
+  ocean: '/icons/Drake_Soul_Icon_-_Ocean.webp',
+};
+
+const DRAGON_IMAGE_FALLBACK_MAP = {
+  chemtech: 'dragons/chemtech.webp',
+  cloud: 'dragons/cloud.webp',
+  hextech: 'dragons/hextech.webp',
+  infernal: 'dragons/infernal.webp',
+  mountain: 'dragons/mountain.webp',
+  ocean: 'dragons/ocean.webp',
+};
+
+const DRAGON_FALLBACK_SVG_PATHS = {
   elder:
     '<path fill="currentColor" d="M12 2l2.6 4.4L20 5l-2 6 3.5 3-5 2.5L14 22h-4l-2.5-5.5-5-2.5L6 11 4 5l5.4 1.4L12 2zm0 6.8L9.6 13l2.4 4.2 2.4-4.2L12 8.8z"/>',
   unknown:
@@ -55,7 +63,11 @@ let state = {
   config: null,
   inGame: null,
   ddVersion: '15.1.1',
+  editorPreviewDragons: false,
 };
+
+const EDITOR_SAMPLE_BLUE_DRAGONS = [{ type: 'Hextech' }, { type: 'Cloud' }, { type: 'Chemtech' }];
+const EDITOR_SAMPLE_RED_DRAGONS = [{ type: 'Fire' }, { type: 'Water' }, { type: 'Earth' }];
 
 // ─────────────────────── Message Handlers ───────────────────────
 function handleOverlayMessage(msg) {
@@ -64,13 +76,27 @@ function handleOverlayMessage(msg) {
     case 'config_update':
       state.config = msg.payload;
       applyConfig(msg.payload);
-      if (state.inGame) renderInGame(state.inGame);
+      if (state.inGame) {
+        renderInGame(state.inGame);
+      } else if (state.editorPreviewDragons && window.self !== window.top) {
+        renderObjectives('hdr-blue-drakes', EDITOR_SAMPLE_BLUE_DRAGONS);
+        renderObjectives('hdr-red-drakes', EDITOR_SAMPLE_RED_DRAGONS);
+      }
       break;
     case 'game_state_update':
       if (msg.payload) {
         state.inGame = msg.payload;
+        state.editorPreviewDragons = false;
         if (msg.payload.ddVersion) state.ddVersion = msg.payload.ddVersion;
         renderInGame(msg.payload);
+      }
+      break;
+    case 'editor_preview_dragons':
+      // Only active inside OverlayEditor's iframe when no match is running; never shown on OBS
+      if (window.self !== window.top && !state.inGame) {
+        state.editorPreviewDragons = Boolean(msg.payload?.enabled);
+        renderObjectives('hdr-blue-drakes', state.editorPreviewDragons ? EDITOR_SAMPLE_BLUE_DRAGONS : []);
+        renderObjectives('hdr-red-drakes', state.editorPreviewDragons ? EDITOR_SAMPLE_RED_DRAGONS : []);
       }
       break;
   }
@@ -313,23 +339,59 @@ function renderBaronCount(wrapperId, countId, count) {
 
 function normalizeDragonType(rawType) {
   const key = String(rawType || '').trim().toLowerCase();
-  return DRAGON_TYPE_MAP[key] || 'unknown';
+  if (DRAGON_TYPE_MAP[key]) return DRAGON_TYPE_MAP[key];
+  for (const [token, norm] of Object.entries(DRAGON_TYPE_MAP)) {
+    if (key.includes(token)) return norm;
+  }
+  return 'unknown';
 }
 
 function renderObjectives(containerId, dragons) {
   const container = document.getElementById(containerId);
   if (!container) return;
 
+  const validEntries = [];
+  if (Array.isArray(dragons)) {
+    for (const d of dragons) {
+      const rawType = typeof d === 'string' ? d : d?.type;
+      const normType = normalizeDragonType(rawType);
+      if (normType === 'unknown') continue;
+      const imgSrc = DRAGON_IMAGE_MAP[normType];
+      const fallbackSvg = DRAGON_FALLBACK_SVG_PATHS[normType];
+      if (!imgSrc && !fallbackSvg) continue;
+      validEntries.push({ rawType, normType, imgSrc, fallbackSvg });
+    }
+  }
+
+  const sig = validEntries.map((entry) => entry.normType).join(',');
+  if (container.dataset.drakesSig === sig) return;
+  container.dataset.drakesSig = sig;
+
   container.innerHTML = '';
-  dragons.forEach((d) => {
-    const rawType = typeof d === 'string' ? d : d?.type;
-    const normType = normalizeDragonType(rawType);
+  for (const { rawType, normType, imgSrc, fallbackSvg } of validEntries) {
     const badge = document.createElement('span');
     badge.className = `objective-badge objective-badge--${normType}`;
-    badge.title = rawType || 'Dragon';
-    badge.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${DRAGON_SVG_PATHS[normType] || DRAGON_SVG_PATHS.unknown}</svg>`;
+    badge.title = rawType || normType;
+
+    if (imgSrc) {
+      const img = document.createElement('img');
+      img.className = 'objective-badge__img';
+      const fallbackSrc = DRAGON_IMAGE_FALLBACK_MAP[normType];
+      if (fallbackSrc) {
+        img.addEventListener('error', function onDragonImgError() {
+          img.removeEventListener('error', onDragonImgError);
+          img.src = fallbackSrc;
+        });
+      }
+      img.src = imgSrc;
+      img.alt = normType;
+      badge.appendChild(img);
+    } else {
+      badge.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${fallbackSvg}</svg>`;
+    }
+
     container.appendChild(badge);
-  });
+  }
 }
 
 function mapPlayerItems(items) {

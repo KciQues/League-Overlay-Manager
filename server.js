@@ -13,6 +13,7 @@ import https from 'https';
 import { transformAllGameData } from './live-transform.js';
 import { SpectatorLiveEventsReader } from './live-events.js';
 import { SpectatorOcrReader, applyOcrToGameState } from './spectator-ocr.js';
+import { LcuReplayTimelineProvider } from './lcu-replay-timeline.js';
 
 // Latest Data Dragon version (needed for icon URLs); falls back if offline
 let ddVersion = '15.1.1';
@@ -37,17 +38,26 @@ app.use(express.json());
 
 const overlaysDir = path.resolve(__dirname, 'src', 'overlays');
 const assetsDir = path.resolve(__dirname, 'assets');
+const iconsDir = path.resolve(__dirname, 'Icons');
+
+const noStoreHeaders = (res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
+};
 
 app.use('/overlay', express.static(overlaysDir, {
   etag: false,
   lastModified: false,
-  setHeaders: (res) => {
-    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-    res.setHeader('Pragma', 'no-cache');
-    res.setHeader('Expires', '0');
-  },
+  setHeaders: noStoreHeaders,
 }));
 app.use('/assets', express.static(assetsDir));
+// Dragon / objective icons (e.g. Icons/Drake_Soul_Icon_-_Infernal.webp)
+app.use('/icons', express.static(iconsDir, {
+  etag: false,
+  lastModified: false,
+  setHeaders: noStoreHeaders,
+}));
 
 app.get('/health', (_req, res) => {
   res.json({ status: 'ok', time: Date.now() });
@@ -170,6 +180,7 @@ function generateMockData() {
 function startSimulation() {
   liveEvents.stop();
   spectatorOcr.stop();
+  replayTimeline.reset();
   latestRawLiveData = null;
   lastLiveGameTime = 0;
   console.log('[Simulation] Started mock game simulation');
@@ -242,7 +253,8 @@ let lastLiveAt = 0;
 let isPollingLive = false;
 
 function publishLiveGameState(rawPayload) {
-  const state = transformAllGameData(rawPayload, ddVersion, liveEvents);
+  const timeline = replayTimeline.syncAndGet(rawPayload?.allPlayers);
+  const state = transformAllGameData(rawPayload, ddVersion, liveEvents, timeline);
   if (!state) return false;
   state.goldSource = liveEvents.isActive() ? 'live_events' : 'estimated';
   const ocrReading = spectatorOcr.getFreshReading();
@@ -253,6 +265,11 @@ function publishLiveGameState(rawPayload) {
   broadcast('game_state_update', state);
   return true;
 }
+
+const replayTimeline = new LcuReplayTimelineProvider(() => {
+  if (isSimulating || !latestRawLiveData) return;
+  publishLiveGameState(latestRawLiveData);
+});
 
 const liveEvents = new SpectatorLiveEventsReader(undefined, () => {
   if (isSimulating || !latestRawLiveData) return;
@@ -305,6 +322,7 @@ setInterval(() => {
     if (lastLiveAt && Date.now() - lastLiveAt > 10000) {
       liveEvents.stop();
       spectatorOcr.stop();
+      replayTimeline.reset();
       latestRawLiveData = null;
       lastLiveGameTime = 0;
       lastLiveAt = 0;

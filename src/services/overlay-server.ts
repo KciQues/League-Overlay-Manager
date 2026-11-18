@@ -114,6 +114,9 @@ export class OverlayServer {
     // Serve uploaded assets (team logos, tournament logos, etc.)
     this.app.use('/assets', express.static(this.assetsDir));
 
+    // Serve dragon / objective icons (Icons/Drake_Soul_Icon_-_<Element>.webp)
+    this.app.use('/icons', express.static(path.resolve(process.cwd(), 'Icons')));
+
     // Serve a directory listing of available overlays (convenience)
     this.app.get('/overlays', (_req, res) => {
       res.json({
